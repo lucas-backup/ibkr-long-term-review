@@ -28,11 +28,27 @@ def baseline(stmt, expected=None):
                 flows=0, allowed=[], close_baseline=day)
 
 
+def check_history(state):
+    """Check saved and newly imported sessions, including resumes with no new rows."""
+    if not state.get('close_baseline'):
+        return  # Legacy seeds have no per-day Flex evidence.
+    cursor = dt.date.fromisoformat(state['close_baseline'])
+    for day, row in state['data']['daily'].items():
+        require(day == cursor.isoformat(), 'non-contiguous daily history')
+        opened = market.session(cursor)
+        require(not opened or row.get('flex') is True, 'missing trading day statement')
+        # Older imports marked every statement as an exchange session, even on holidays.
+        row['session'] = opened
+        cursor += market.DAY
+
+
 def sync(state, cfg, due, request, pause, save, expected=None):
     days = int(cfg['history_days'])
     require(1 <= days <= 365, 'invalid history_days')
     if state and expected:
         require(state['account'] == expected, 'configured account changed')
+    if state:
+        check_history(state)
     cursor = (dt.date.fromisoformat(report.last(state)) + market.DAY
               if state else due - (days - 1) * market.DAY)
     require(cursor <= due + market.DAY, 'future statement')
@@ -68,4 +84,5 @@ def sync(state, cfg, due, request, pause, save, expected=None):
         print('Validated', report.last(state), flush=True)
         cursor += market.DAY
     require(state is not None, 'waiting for first daily statement')
+    check_history(state)
     return state

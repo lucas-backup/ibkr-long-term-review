@@ -38,6 +38,14 @@ class DailyTests(unittest.TestCase):
                                      if (first+i*market.DAY).weekday()<5])
         state=service.load()
         self.assertEqual(len(state['data']['daily']),365)
+        holiday=state['data']['daily']['2026-07-03']
+        self.assertTrue(holiday['flex'])
+        self.assertFalse(holiday['session'])
+        self.assertFalse(state['data']['daily']['2026-07-04']['flex'])
+        self.assertTrue(state['data']['daily']['2026-07-06']['session'])
+        holiday['session']=True
+        service.save(state)
+        holiday['session']=False
         self.assertEqual(state['data']['daily'][str(DUE)]['pnl'],2)
         self.assertEqual(state['data']['pnl']['TEST'],2)
         self.calls.clear()
@@ -49,6 +57,20 @@ class DailyTests(unittest.TestCase):
             self.assertNotIn('NOT-A-TOKEN',s)
             self.assertNotIn('dummy',s)
             self.assertNotIn(state['account'],s)
+
+    def test_reject_gap_or_carried_session_on_resume(self):
+        self.run_sync(5)
+        state=service.load()
+        rows=state['data']['daily']
+        rows['2026-12-14']['flex']=False
+        service.save(state)
+        with self.assertRaisesRegex(flex.Check,'missing trading day'):
+            self.run_sync(5)
+        rows['2026-12-14']['flex']=True
+        del rows['2026-12-13']
+        service.save(state)
+        with self.assertRaisesRegex(flex.Check,'non-contiguous'):
+            self.run_sync(5)
 
     def test_reject_bad_first(self):
         for mode in ['period','account','mtm','missing_total','nav']:

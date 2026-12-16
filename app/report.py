@@ -3,6 +3,7 @@ from pathlib import Path
 from decimal import Decimal as D
 from matching import replay
 from flex import require, parse, Check, NY, get
+import market
 
 APP=Path(__file__).resolve().parent
 def template(name):return (APP/name).read_text(encoding='utf-8')
@@ -85,7 +86,7 @@ def advance(state,stmt):
     else:
         ret=(1+prev['ret']/100)*(nav-flow)/prev['nav']
     high=max(1,ret,1+max(h['ret'] for h in daily.values())/100)
-    daily[day]=dict(rows=rows,flow=flow,nav=nav,cash=cash,funding=item['funding'],ret=(ret-1)*100,dd=(ret/high-1)*100,session=True,flex=True,pnl=total)
+    daily[day]=dict(rows=rows,flow=flow,nav=nav,cash=cash,funding=item['funding'],ret=(ret-1)*100,dd=(ret/high-1)*100,session=market.session(item['day']),flex=True,pnl=total)
     return True
 
 def quotes(state):
