@@ -1,0 +1,4 @@
+*.sh text eol=lf
+*.yaml text eol=lf
+Caddyfile.template text eol=lf
+*.cmd text eol=crlf

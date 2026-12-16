@@ -1,0 +1,153 @@
+"""Private IBKR Activity Flex v3 client. No request URLs or raw statements in logs."""
+import datetime as dt
+import json, re, time, urllib.parse, urllib.request, xml.etree.ElementTree as ET
+from decimal import Decimal as Dec
+from market import NY, session
+
+class Check(Exception): pass
+def require(ok,msg):
+    if not ok:raise Check(msg)
+
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args):return None
+
+def get(url,params):
+    request=urllib.request.Request(url+'?'+urllib.parse.urlencode(params),headers={'User-Agent':'IBKR-Private-Report/1.0'})
+    with urllib.request.build_opener(NoRedirect).open(request,timeout=45) as response:
+        content=response.read(16_000_001)
+    require(len(content)<=16_000_000,'report too large')
+    return content
+
+def request(token,query,day=None):
+    base='https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/'
+    params={'v':'3','t':token,'q':query}
+    if day:params.update(fd=day.strftime('%Y%m%d'),td=day.strftime('%Y%m%d'))
+    action='SendRequest'
+    for attempt in range(12):
+        if attempt:time.sleep(7)
+        body=get(base+action,params)
+        require(b'<!' + b'DOCTYPE' not in body.upper() and b'\x00' not in body,'invalid XML')
+        root=ET.fromstring(body)
+        if root.tag=='FlexQueryResponse':
+            docs=root.findall('./FlexStatements/FlexStatement')
+            require(len(docs)==1,'select exactly one main account')
+            return docs[0]
+        code=root.findtext('ErrorCode','')
+        if code=='1019':continue
+        if code:
+            raise Check('IBKR Flex '+(code if code.isdigit() else 'error'))
+        ref=root.findtext('ReferenceCode')
+        require(action=='SendRequest' and ref and ref.isdigit(),'check Activity Flex XML template')
+        action='GetStatement'
+        params={'v':'3','t':token,'q':ref}
+    raise Check('IBKR Flex timeout')
+
+def date(s):return dt.date.fromisoformat(s.replace('/','-'))
+def num(a,k,default=None):
+    val=a.get(k)
+    if val in (None,''):val=default
+    require(val is not None,'missing field '+k)
+    v=Dec(val)
+    require(v.is_finite() and abs(v)<10**15,'invalid '+k)
+    return v
+def ident(a):
+    k={'STK':'S','OPT':'O','CASH':'F'}.get(a['assetCategory'])
+    require(k,'unsupported asset category')
+    s=a['symbol'].strip().upper()
+    if k=='O':
+        osi=re.fullmatch(r'([A-Z0-9.-]+)\s*(\d{6})([PC])(\d{8})',s)
+        s=(a.get('underlyingSymbol') or (osi[1] if osi else s.split()[0])).strip().upper()
+        when=a.get('expiry') or ('20'+osi[2] if osi else '')
+        require(when,'missing option expiry')
+        exp=date(when).strftime('%d%b%y').upper()
+        cp=a.get('putCall') or (osi[3] if osi else '')
+        strike=num(a,'strike',Dec(osi[4])/1000 if osi else None)
+        require(cp in ('P','C') and num(a,'multiplier','100')==100,'unsupported option')
+        name=f"{s} {exp} {strike.normalize():f} {cp}"
+    else:name=s
+    require(re.fullmatch(r'[A-Z0-9][A-Z0-9.-]{0,17}',s),'unsupported symbol')
+    if k=='F':
+        require(re.fullmatch(r'[A-Z]{3}\.[A-Z]{3}',s),'invalid FX')
+        s='USDCNH' if name=='CNH.USD' else name.replace('.','')
+    else:require(a.get('currency','USD') in ('USD','BASE_SUMMARY'),'non-USD security')
+    return k,name,s
+
+def confirmations(stmt,day,account):
+    """Separate indicative executions, never feed these into the official ledger."""
+    import hashlib
+    require(hashlib.sha256(stmt.get('accountId','').encode()).hexdigest()==account,'wrong confirmation account')
+    require(date(stmt.get('fromDate'))==day==date(stmt.get('toDate')),'wrong confirmation day')
+    section=stmt.find('TradeConfirms')
+    require(section is not None,'include Trade Confirmations')
+    rows=[]
+    for node in section:
+        a=node.attrib
+        require(node.tag=='TradeConfirm' and a.get('levelOfDetail','EXECUTION')=='EXECUTION','use execution confirmations')
+        raw=a.get('dateTime') or a['tradeDate']+';'+a['tradeTime']
+        stamp=dt.datetime.strptime(re.sub('[^0-9]','',raw)[:14],'%Y%m%d%H%M%S')
+        require(stamp.date()==day and a['buySell'] in ('BUY','SELL'),'invalid confirmation')
+        price=num(a,'tradePrice',a.get('price'))
+        qty=abs(num(a,'quantity'))
+        rows.append([stamp.strftime('%H:%M:%S'),a['symbol'],'买入' if a['buySell']=='BUY' else '卖出',f'{qty:f}',f'{price:f}',a.get('currency','')])
+    return dict(day=day.isoformat(),rows=sorted(rows))
+
+def parse(stmt):
+    end=date(stmt.attrib['toDate'])
+    start=date(stmt.attrib['fromDate'])
+    require(start<=end and (end-start).days<=5 and all(not session(start+dt.timedelta(days=i)) for i in range((end-start).days)),'choose Last Business Day')
+    nav=stmt.find('ChangeInNAV')
+    equity=[x.attrib for x in stmt.iter('EquitySummaryByReportDateInBase') if date(x.attrib['reportDate'])==end]
+    require(nav is not None and len(equity)==1,'include Change in NAV and NAV Summary in Base')
+    nav=nav.attrib
+    eq=equity[0]
+    require(eq.get('currency','USD') in ('USD','BASE_SUMMARY') and nav.get('currency','USD') in ('USD','BASE_SUMMARY'),'expected USD base')
+    require(abs(num(nav,'endingValue')-num(eq,'total'))<Dec('.03'),'NAV sections disagree')
+    require(stmt.find('OpenPositions') is not None or (not num(eq,'stock','0') and not num(eq,'options','0')),'missing Open Positions')
+    held={}
+    for x in stmt.iter('OpenPosition'):
+        a=x.attrib
+        if a.get('levelOfDetail','SUMMARY')!='SUMMARY':continue
+        k,n,s=ident(a)
+        require(n not in held and date(a['reportDate'])==end,'duplicate or stale position')
+        held[n]=[n,num(a,'position'),num(a,'costBasisPrice'),num(a,'markPrice'),num(a,'positionValue'),num(a,'fifoPnlUnrealized')]
+    for cat,field in [('S','stock'),('O','options')]:
+        v=sum(row[4] for n,row in held.items() if (' ' in n)==(cat=='O'))
+        require(abs(v-num(eq,field,'0'))<Dec('.10'),'positions vs NAV mismatch')
+    pnl={}
+    require(stmt.find('MTMPerformanceSummaryInBase') is not None,'include MTM Performance Summary in Base')
+    for x in stmt.iter('MTMPerformanceSummaryUnderlying'):
+        a=x.attrib
+        if a['assetCategory']=='CASH':continue
+        _,n,_=ident(a)
+        pnl[n]=pnl.get(n,Dec(0))+num(a,'total')
+    trades=[]
+    for x in stmt.iter('Trade'):
+        a=x.attrib
+        require(a.get('levelOfDetail','EXECUTION')=='EXECUTION','use Trades / Executions only')
+        k,n,s=ident(a)
+        stamp=a.get('dateTime') or a['tradeDate']+';'+a['tradeTime']
+        digits=re.sub('[^0-9]','',stamp)
+        require(len(digits)>=14,'use YYYYMMDD and HHmmss')
+        t=dt.datetime.strptime(digits[:14],'%Y%m%d%H%M%S').replace(tzinfo=NY)
+        require(start<=t.date()<=end,'historical correction needs review')
+        qty=abs(num(a,'quantity'))
+        price=num(a,'tradePrice')
+        require(a['buySell'] in ('BUY','SELL') and qty>0,'invalid trade')
+        if a['buySell']=='SELL':qty=-qty
+        codes=[v for v in re.split('[;, ]',a.get('notes','')) if re.fullmatch('[A-Za-z0-9]+',v)]
+        if a.get('openCloseIndicator') in ('O','C'):codes.append(a['openCloseIndicator'])
+        inverse=n=='CNH.USD'
+        side='E' if set(codes)&{'Ex','Ep','A'} else 'B' if (qty>0)!=inverse else 'S'
+        trades.append(dict(t=t.strftime('%Y-%m-%d %H:%M:%S'),day=t.date().isoformat(),ms=int(t.timestamp()*1000),sym=s,name=n,k=k,qty=float(qty),price=float(price),plot=float(1/price if inverse else price),side=side,code=codes,close=float(a['closePrice']) if a.get('closePrice') else None))
+    require(not list(stmt.iter('Order')) or trades,'use Trades / Executions')
+    if not trades:
+        require(not num(nav,'commissions','0') and not num(nav,'forexCommissions','0'),'commission without executions, check Trades section')
+    require(not (set(held)|{t['name'] for t in trades if t['k']!='F'})-set(pnl),'missing MTM contract totals')
+    flow=sum(num(nav,key,'0') for key in ['depositsWithdrawals','internalCashTransfers','assetTransfers','grantActivity'])
+    cash=num(eq,'cash')
+    funding=None
+    if eq.get('cashLong') and eq.get('cashShort'):
+        pos,neg=num(eq,'cashLong'),num(eq,'cashShort')
+        if pos>=0>=neg and abs(pos+neg-cash)<Dec('.02'):
+            funding=dict(positive=float(pos),negative=float(neg),source='statement')
+    return dict(day=end,opening=num(nav,'startingValue'),nav=num(nav,'endingValue'),cash=cash,funding=funding,held=held,pnl=pnl,flow=flow,trades=sorted(trades,key=lambda t:t['t']))

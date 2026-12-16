@@ -1,0 +1,35 @@
+services:
+  updater:
+    image: python:3.12-slim
+    user: "${OWNER_UID:-0}:${OWNER_GID:-0}"
+    restart: unless-stopped
+    read_only: true
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=32m,mode=1777"]
+    working_dir: /app
+    command: ["python", "-B", "-u", "service.py"]
+    volumes:
+      - ./app:/app:ro
+      - ./seed:/seed:ro
+      - ./private/flex.json:/private/flex.json:ro
+      - ./runtime:/reports
+      - /usr/share/zoneinfo:/usr/share/zoneinfo:ro
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "python", "-B", "-c", "import service;service.health()"]
+      interval: 15m
+      start_period: 10m
+      retries: 2
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443"]
+    volumes:
+      - ./private/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./runtime/site:/site:ro
+      - certificates:/data
+      - config:/config
+    security_opt: ["no-new-privileges:true"]
+volumes:
+  certificates:
+  config:

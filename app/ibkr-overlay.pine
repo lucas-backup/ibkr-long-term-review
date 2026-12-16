@@ -1,0 +1,59 @@
+//@version=6
+indicator("IBKR · 累计买卖回放", overlay=true, max_labels_count=500)
+// Private order history. Do not publish.
+bool stocks = input.bool(true, "股票 / ETF")
+bool options = input.bool(true, "期权（标在正股）")
+bool dots = input.bool(true, "显示正股与汇率实际价格点")
+bool tags = input.bool(true, "显示交易标签")
+bool stats = input.bool(true, "显示匹配数量")
+string symbol = syminfo.ticker
+bool fx = syminfo.type == "forex"
+var string sourceRows = switch symbol
+__CASES__
+    => ""
+var array<string> rows = str.split(sourceRows, ";")
+var int total = sourceRows == "" ? 0 : array.size(rows)
+var int matched = 0
+var table statusPanel = table.new(position.bottom_right, 1, 1)
+string buys = ""
+string sells = ""
+string events = ""
+int nb = 0
+int ns = 0
+int ne = 0
+color bull = #13A982
+color bear = #DF5267
+color neutral = #9371D3
+if total > 0 and time_close > timestamp("01 Jan 2026 00:00 +0000") and time < timestamp("01 Jan 2099 00:00 +0000")
+    for row in rows
+        array<string> parts = str.split(row, "|")
+        int ts = int(str.tonumber(array.get(parts, 0)))
+        int ds = int(str.tonumber(array.get(parts, 1)))
+        string side = array.get(parts, 2)
+        bool opt = array.get(parts, 3) == "O"
+        float px = str.tonumber(array.get(parts, 4))
+        string info = array.get(parts, 5)
+        bool daily = timeframe.isdaily and timeframe.multiplier == 1
+        bool hit = daily ? ds == time_tradingday : timeframe.isintraday ? time <= ts and ts < time_close : time <= ds + 43200000 and ds + 43200000 < time_close
+        if hit and (opt ? options : stocks)
+            matched += 1
+            if side == "B"
+                nb += 1
+                buys += info + "\n"
+            else if side == "S"
+                ns += 1
+                sells += info + "\n"
+            else
+                ne += 1
+                events += info + "\n"
+            if dots and not opt and px > 0
+                label.new(bar_index, px, "", color=side == "B" ? bull : side == "S" ? bear : neutral, style=label.style_circle, size=size.tiny, tooltip=info)
+    if tags and nb > 0
+        label.new(bar_index, low, nb == 1 ? "买" : "买 ×" + str.tostring(nb), yloc=yloc.belowbar, style=label.style_label_up, color=bull, textcolor=color.white, size=size.small, tooltip=buys)
+    if tags and ns + ne > 0
+        string sellText = ns == 0 ? "" : ns == 1 ? "卖" : "卖 ×" + str.tostring(ns)
+        string eventText = ne == 0 ? "" : (ns == 0 ? "" : " · ") + "事件 " + str.tostring(ne)
+        label.new(bar_index, high, sellText + eventText, yloc=yloc.abovebar, style=label.style_label_down, color=ns > 0 ? bear : neutral, textcolor=color.white, size=size.small, tooltip=sells + events)
+if barstate.islast and stats
+    string summary = total > 0 ? symbol + "   已标 " + str.tostring(matched) + " / " + str.tostring(total) + "   ·   报表美东时间" : symbol + "   本脚本无记录"
+    table.cell(statusPanel, 0, 0, summary, bgcolor=color.new(#172634, 12), text_color=color.white, text_size=size.small)
