@@ -1,0 +1,42 @@
+name: ibkr-review-private
+x-runtime: &runtime
+  image: python:3.12-slim
+  user: "${OWNER_UID:?set OWNER_UID}:${OWNER_GID:?set OWNER_GID}"
+  restart: unless-stopped
+  read_only: true
+  tmpfs: ["/tmp:rw,noexec,nosuid,size=32m,mode=1777"]
+  working_dir: /app
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+services:
+  updater:
+    <<: *runtime
+    command: ["python","-B","-u","service.py"]
+    environment:
+      IBKR_HISTORY_DAYS: "365"
+    volumes:
+      - ./app:/app:ro
+      - type: bind
+        source: ${FLEX_CONFIG:-./private/flex.json}
+        target: /private/flex.json
+        read_only: true
+        bind:
+          create_host_path: false
+      - ./runtime/daily:/reports
+    healthcheck:
+      test: ["CMD","python","-B","-c","import service; service.health()"]
+      interval: 15m
+      start_period: 2h
+      retries: 2
+  web:
+    <<: *runtime
+    command: ["python","-B","loopback.py"]
+    ports: ["127.0.0.1:${REVIEW_PORT:-8792}:8080"]
+    volumes:
+      - ./app/loopback.py:/app/loopback.py:ro
+      - ./runtime/daily/site:/site:ro
+    healthcheck:
+      test: ["CMD","python","-B","-c","from urllib.request import urlopen; [urlopen('http://127.0.0.1:8080/'+p, timeout=4).close() for p in ('index.html','charts.html')]"]
+      interval: 30s
+      start_period: 2h
+      retries: 3

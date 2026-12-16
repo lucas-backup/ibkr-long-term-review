@@ -65,8 +65,12 @@ def advance(state,stmt):
     settled=cash+sum(r[3] for r in rows)
     old_settled=prev['cash']+sum(r[3] for r in prev['rows'])
     total=prev['pnl']+settled-old_settled-flow
-    ret=(1+prev['ret']/100)*(nav-flow)/prev['nav']
-    high=max(ret,1+max(h['ret'] for h in daily.values())/100)
+    if prev['nav'] == 0:
+        require(abs(prev['cash']) < .01 and not prev['rows'], 'zero NAV with open exposure')
+        ret=1+prev['ret']/100
+    else:
+        ret=(1+prev['ret']/100)*(nav-flow)/prev['nav']
+    high=max(1,ret,1+max(h['ret'] for h in daily.values())/100)
     daily[day]=dict(rows=rows,flow=flow,nav=nav,cash=cash,funding=item['funding'],ret=(ret-1)*100,dd=(ret/high-1)*100,session=True,flex=True,pnl=total)
     return True
 
@@ -122,11 +126,15 @@ def render(state,status):
     description='　 /　 '.join(r[0]+f' {r[3]:+,.2f}' for r in leaders)
     stats=f'证券市值 {value:,.2f} 美元，现金净额 {cash:,.2f} 美元，应计及其他净额 {nav-cash-value:,.2f} 美元。'
     idx=template('ibkr-ytd-template.html')
+    if state.get('close_baseline'):
+        idx=re.sub(r'<footer>.*?</footer>', '<footer>首份 Flex 日报以 __START__ 日终为基准。之后按日累计损益和成交，收益率为扣除资金流后的估算。__COUNTS__</footer>',idx)
     for k,v in dict(END=end,STATUS=status,METRICS=metrics,CONTRIBUTIONS=description,N=len(rows),BALANCE=stats,COUNTS=counts,DATA=dump(rows),HOLD=dump(state['hold']),NAV=dump(changes),SCALE=max(1,max((abs(r[3]) for r in rows),default=0))).items():
         idx=idx.replace('__'+k+'__',str(v))
     chart=template('ibkr-charts.html')
+    if state.get('close_baseline'):
+        chart=re.sub(r'<footer>.*?</footer>', '<footer>基准为 __START__ 日终。此后按 IBKR 日报记录成交和持仓，损益按现金与证券市值变化扣除外部资金流计算。基准日及此前的成交未计入。收益率为估算，休市日沿用上次数据。</footer>',chart)
     data['pine']=template('ibkr-overlay.pine')
-    if max(data['bars'].get('QQQ',{}),default='')<end:
+    if data['bars'] and max(data['bars'].get('QQQ',{}),default='')<end:
         status+=' · QQQ 基准日线截至 '+max(data['bars'].get('QQQ',{}),default='—')
     for k,v in dict(OVERVIEW=template('ibkr-overview.html'),OVERVIEW_JS=template('ibkr-overview.js'),TRADE_LINKS=template('ibkr-links.js'),END=end,COUNTS=counts+'　·　'+status,PAYLOAD=dump(data)).items():
         chart=chart.replace('__'+k+'__',v)

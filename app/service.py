@@ -2,7 +2,7 @@ import datetime as dt
 import json, os, sys, time, uuid, shutil, hashlib
 from pathlib import Path
 from zoneinfo import ZoneInfo
-import flex, report, market
+import flex, report, market, daily
 from flex import Check, require
 
 ZONE=ZoneInfo('Asia/Shanghai')
@@ -11,9 +11,13 @@ SEED=Path(os.environ.get('REPORT_SEED','/seed'))
 CONF=Path(os.environ.get('REPORT_CONFIG','/private/flex.json'))
 def now():return dt.datetime.now(ZONE)
 
-def load():
+def load(optional=False):
     state=ROOT/'private'/'state.json'
     if state.exists():return json.loads(state.read_text('utf8'))
+    if optional and not (SEED/'index.html').exists():
+        require(not (ROOT/'private'/'success').exists() and not (ROOT/'site'/'current').exists(),
+                'missing state for existing reports')
+        return None
     return report.baseline(SEED)
 
 def save(state):
@@ -40,46 +44,54 @@ def publish(state,status):
         if path!=dest and not path.is_symlink():shutil.rmtree(path)
 
 def update(cfg,request=flex.request,pause=time.sleep):
-    state=load()
+    state=load(optional=bool(cfg.get("history_days")))
     token=cfg['token']
     query=cfg['query']
     require(token and query.isdigit(),'missing Flex configuration')
     current=dt.datetime.now(flex.NY)
     due=market.target(current)
-    start=dt.date.fromisoformat(report.last(state))
-    try:
-        latest=request(token,query)
-    except Check as exc:
-        if str(exc)!='IBKR Flex 1003' or start>=due:raise
-        latest=None
-    end=start
-    if latest is not None:
-        require(hashlib.sha256(latest.attrib.get('accountId','').encode()).hexdigest()==state['account'],'wrong main account or account alias')
-        end=flex.date(latest.attrib['toDate'])
-        require(end<=current.date(),'future statement')
-        require(end>=start,'stale Flex query')
-        if start==end:report.advance(state,latest)
-    cursor=start+dt.timedelta(days=1)
-    while cursor<=end:
-        if cursor.weekday()>=5 and cursor<end:
-            cursor+=dt.timedelta(days=1)
-            continue
-        if cursor==end:stmt=latest
-        else:
-            pause(7)
-            try:stmt=request(token,query,cursor)
-            except Check as exc:
-                if str(exc)!='IBKR Flex 1003' or market.session(cursor):raise
-                # A non-reporting holiday is safe to bridge only if balances reconcile.
+    if cfg.get('history_days'):
+        start=dt.date.fromisoformat(report.last(state)) if state else dt.date.min
+        pin=ROOT/'private'/'account.sha256'
+        if not pin.exists():pin=SEED/'account.sha256'
+        state=daily.sync(state,cfg,due,request,pause,save,
+                         pin.read_text().strip() if pin.is_file() else cfg.get('account_sha256'))
+        end=dt.date.fromisoformat(report.last(state))
+    else:
+        start=dt.date.fromisoformat(report.last(state))
+        try:
+            latest=request(token,query)
+        except Check as exc:
+            if str(exc)!='IBKR Flex 1003' or start>=due:raise
+            latest=None
+        end=start
+        if latest is not None:
+            require(hashlib.sha256(latest.attrib.get('accountId','').encode()).hexdigest()==state['account'],'wrong main account or account alias')
+            end=flex.date(latest.attrib['toDate'])
+            require(end<=current.date(),'future statement')
+            require(end>=start,'stale Flex query')
+            if start==end:report.advance(state,latest)
+        cursor=start+dt.timedelta(days=1)
+        while cursor<=end:
+            if cursor.weekday()>=5 and cursor<end:
                 cursor+=dt.timedelta(days=1)
                 continue
-            actual=flex.date(stmt.attrib['toDate'])
-            require(actual==cursor or (actual<cursor and not market.session(cursor)),'date override ignored')
-        if report.advance(state,stmt):
-            save(state)
-            print('Validated',report.last(state),flush=True)
-        cursor+=dt.timedelta(days=1)
-    require(report.last(state)==end.isoformat(),'missing final day')
+            if cursor==end:stmt=latest
+            else:
+                pause(7)
+                try:stmt=request(token,query,cursor)
+                except Check as exc:
+                    if str(exc)!='IBKR Flex 1003' or market.session(cursor):raise
+                    # A non-reporting holiday is safe to bridge only if balances reconcile.
+                    cursor+=dt.timedelta(days=1)
+                    continue
+                actual=flex.date(stmt.attrib['toDate'])
+                require(actual==cursor or (actual<cursor and not market.session(cursor)),'date override ignored')
+            if report.advance(state,stmt):
+                save(state)
+                print('Validated',report.last(state),flush=True)
+            cursor+=dt.timedelta(days=1)
+        require(report.last(state)==end.isoformat(),'missing final day')
     msg=f'已对账至 {end} · '+now().strftime('%m-%d %H:%M')+' 北京时间检查'
     if state.get('preview',{}).get('day')!=due.isoformat() or end>=due or not cfg.get('confirm'):
         state.pop('preview',None)
@@ -112,9 +124,12 @@ def run():
     ROOT.mkdir(parents=True,exist_ok=True)
     lock=(ROOT/'run.lock').open('a')
     fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
-    if not (ROOT/'site'/'current'/'index.html').exists():
-        publish(load(),'历史快照 · 等待同步')
     cfg=json.loads(CONF.read_text(encoding='utf8'))
+    if os.environ.get('IBKR_HISTORY_DAYS'):
+        cfg['history_days']=int(os.environ['IBKR_HISTORY_DAYS'])
+    if not (ROOT/'site'/'current'/'index.html').exists():
+        previous=load(optional=bool(cfg.get('history_days')))
+        if previous:publish(previous,'已保存的账单 · 等待同步')
     oneshot='--once' in sys.argv
     while True:
         try:
@@ -124,7 +139,8 @@ def run():
             # urllib exceptions can include the full URL with a token.
             reason=str(exc) if isinstance(exc,Check) else type(exc).__name__
             print('Sync failed:',reason,flush=True)
-            publish(load(),'同步未完成 · 数据截至 '+report.last(load()))
+            previous=load(optional=True)
+            if previous:publish(previous,'同步未完成 · 数据截至 '+report.last(previous))
             if oneshot:sys.exit(1)
             through=None
         target=market.next_check(now(),through)

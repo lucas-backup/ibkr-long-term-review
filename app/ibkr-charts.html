@@ -274,7 +274,13 @@ $('csv').onchange=async e=>{
 __OVERVIEW_JS__
 const symbolStats=names.map(describeSymbol);
 const initialHash=location.hash.slice(1);
-setSymbol(initialHash||names[0]);new ResizeObserver(draw).observe(plot);
-if(!names.includes(initialHash)){pinDate(lastDay);range('trade');history.replaceState(null,'',location.href.split('#')[0]);if(['instrument','allocation'].includes(initialHash))$(initialHash).scrollIntoView()}
+if(names.length){
+ setSymbol(initialHash||names[0]);new ResizeObserver(draw).observe(plot);
+}else{
+ document.querySelector('.layout').style.display='none';
+ $('tools').hidden=true;
+ $('tools').insertAdjacentHTML('beforebegin','<p>当前期间暂无成交记录，可在上方查看日终持仓和净值。</p>');
+}
+if(!names.includes(initialHash)){pinDate(lastDay);if(names.length)range('trade');history.replaceState(null,'',location.href.split('#')[0]);if(['instrument','allocation'].includes(initialHash))$(initialHash).scrollIntoView()}
 else $('instrument').scrollIntoView()
 </script></body></html>

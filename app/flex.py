@@ -115,11 +115,21 @@ def parse(stmt):
         require(abs(v-num(eq,field,'0'))<Dec('.10'),'positions vs NAV mismatch')
     pnl={}
     require(stmt.find('MTMPerformanceSummaryInBase') is not None,'include MTM Performance Summary in Base')
+    grand_total=None
+    detail_total=Dec(0)
     for x in stmt.iter('MTMPerformanceSummaryUnderlying'):
         a=x.attrib
+        total=num(a,'total')
+        if a.get('assetCategory')=='' and not any(a.get(k) for k in ('symbol','underlyingSymbol','conid','securityID','underlyingConid')):
+            require(grand_total is None,'duplicate MTM grand total')
+            grand_total=total
+            continue
+        detail_total+=total
         if a['assetCategory']=='CASH':continue
         _,n,_=ident(a)
-        pnl[n]=pnl.get(n,Dec(0))+num(a,'total')
+        pnl[n]=pnl.get(n,Dec(0))+total
+    if grand_total is not None:
+        require(abs(grand_total-detail_total)<Dec('.10'),'MTM grand total differs from detail')
     trades=[]
     for x in stmt.iter('Trade'):
         a=x.attrib
