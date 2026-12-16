@@ -180,26 +180,43 @@ def parse(stmt):
         require(len(cash_rows)==1 and abs(num(cash_rows[0],'endingCash')-cash)<Dec('.03'),'stock grant cash summary mismatch')
         opening_cash=num(cash_rows[0],'startingCash')
         net=Dec(0)
-        seen=set()
+        awards={}
         for node in grant_rows:
             a=node.attrib
             require(a.get('accountId')==stmt.attrib.get('accountId') and a.get('accountId'),'wrong stock grant account')
-            require(re.match(r'^Stock Award Grant(?:\s|$)',a.get('activityDescription',''),re.I),'unsupported stock grant activity')
-            require(date(a['reportDate'])==end==date(a['awardDate']),'stock grant date mismatch')
+            activity=re.match(r'^Stock Award (Grant|Vesting|Withholding)(?:\s|$)',a.get('activityDescription',''),re.I)
+            require(activity,'unsupported stock grant activity')
+            kind=activity[1].lower()
+            award=date(a['awardDate'])
+            vest=date(a['vestingDate']) if a.get('vestingDate') else None
+            require(date(a['reportDate'])==end and (award==end if kind=='grant' else vest==end and award<end),'stock grant date mismatch')
             k,n,s=ident(a)
             conid=a.get('conid','')
             require(k=='S' and conid.isdigit() and position_ids.get(n)==conid,'stock grant position identity mismatch')
-            require(conid not in seen,'duplicate or ambiguous stock grant detail')
-            seen.add(conid)
             qty,price,value,fx=(num(a,key) for key in ('quantity','price','value','fxRateToBase'))
-            require(qty>0 and price>0 and fx>0 and abs(qty*price-value)<Dec('.03'),'stock grant value mismatch')
+            require((qty<0 if kind=='withholding' else qty>0) and price>0 and fx>0 and abs(qty*price-value)<Dec('.03'),'stock grant value mismatch')
+            rows=awards.setdefault((conid,award,vest),{})
+            require(kind not in rows,'duplicate or ambiguous stock grant detail')
+            rows[kind]=(k,n,s,qty,price,value,fx)
+        seen=set()
+        for (conid,_,_), rows in awards.items():
+            require(conid not in seen,'multiple stock awards for one position are ambiguous')
+            seen.add(conid)
+            supported=set(rows)=={'grant'} or set(rows)=={'vesting','withholding'}
+            require(supported,'unmatched stock award vesting or withholding')
+            withholding='withholding' in rows
+            k,n,s,qty,price,value,fx=rows['withholding' if withholding else 'grant']
             net+=value*fx
             mtm_rows=[x.attrib for x in stmt.iter('MTMPerformanceSummaryUnderlying') if x.get('conid')==conid]
             require(len(mtm_rows)==1 and num(mtm_rows[0],'closeQuantity')==held[n][1],'stock grant MTM quantity mismatch')
+            prior=num(mtm_rows[0],'prevCloseQuantity')
+            if withholding:
+                vk,vn,vs,vested,*_=rows['vesting']
+                require((vk,vn,vs)==(k,n,s) and -qty<=vested<=prior,'stock award not previously held or withholding exceeds vesting')
             t=dt.datetime.combine(end,dt.time(23,59,59),tzinfo=NY)
             grants.append(dict(t=t.strftime('%Y-%m-%d %H:%M:%S'),day=end.isoformat(),ms=int(t.timestamp()*1000),
                                sym=s,name=n,k=k,qty=str(qty),price=0,plot=float(price),side='E',
-                               act='股票授予（非成交）',mtm_prior=str(num(mtm_rows[0],'prevCloseQuantity'))))
+                               act='股票授予代扣（非成交）' if withholding else '股票授予（非成交）',mtm_prior=str(prior)))
         require(abs(net-grant_value)<Dec('.03'),'stock grant value differs from NAV')
     funding=None
     if eq.get('cashLong') and eq.get('cashShort'):

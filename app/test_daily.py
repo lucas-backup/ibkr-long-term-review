@@ -127,6 +127,34 @@ class DailyTests(unittest.TestCase):
         with self.assertRaisesRegex(flex.Check,'cash summary'):
             report.advance(copy.deepcopy(self.base),stmt)
 
+    def test_existing_award_vesting_does_not_add_shares_again(self):
+        import copy
+        import xml.etree.ElementTree as ET
+        stmt = mock_report(self.base, str(DUE))
+        nav, eq, pos, mtm = (stmt.find(k) for k in ('ChangeInNAV','.//EquitySummaryByReportDateInBase','.//OpenPosition','.//MTMPerformanceSummaryUnderlying'))
+        assert nav is not None and eq is not None and pos is not None and mtm is not None
+        nav.attrib.update(endingValue='1075', grantActivity='-25')
+        eq.attrib.update(total='1075', stock='75')
+        pos.attrib.update(conid='123', position='.75', positionValue='75')
+        mtm.attrib.update(conid='123', prevCloseQuantity='1', closeQuantity='.75')
+        ET.SubElement(ET.SubElement(stmt,'CashReport'), 'CashReportCurrency', currency='BASE_SUMMARY',
+                      fromDate='20261215', toDate='20261215', startingCash='1000', endingCash='1000')
+        section=ET.SubElement(stmt,'StockGrantActivities')
+        identity=dict(accountId='dummy',conid='123',symbol='DEMO',currency='USD',assetCategory='STK',
+                      reportDate='20261215',awardDate='20261001',vestingDate='20261215',price='100',fxRateToBase='1')
+        ET.SubElement(section,'StockGrantActivity',**identity,activityDescription='Stock Award Vesting',quantity='.5',value='50')
+        withholding=ET.SubElement(section,'StockGrantActivity',**identity,activityDescription='Stock Award Withholding',quantity='-.25',value='-25')
+        state=copy.deepcopy(self.base)
+        self.assertTrue(report.advance(state,stmt))
+        self.assertEqual(state['hold'][0][1], .75)
+        self.assertFalse(state['data']['records'])
+        self.assertEqual(state['data']['gifts'][0]['act'],'股票授予代扣（非成交）')
+        self.assertEqual(state['data']['daily'][str(DUE)]['pnl'],0)
+        self.assertEqual(state['data']['daily'][str(DUE)]['ret'],0)
+        withholding.set('awardDate','20261002')
+        with self.assertRaisesRegex(flex.Check,'unmatched stock award'):
+            report.advance(copy.deepcopy(self.base),stmt)
+
     def test_real_path_with_mock_transport(self):
         first=mock_report(self.base,str(DUE))
         with patch.object(market,'target',return_value=DUE),patch.object(flex,'request',return_value=first):
