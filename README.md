@@ -1,18 +1,21 @@
 # IBKR 每日复盘 · 美股收盘后自动更新
 
-这是长线复盘服务。仓库只包含程序、页面模板和模拟测试。首次部署需要单独的私有 `ibkr-seed.tar.gz`，内含历史复盘、行情缓存和核对主账户的摘要。只通过 SSH 或 SFTP 传到自己的服务器，放在网站根目录之外，不要提交到 Git。部署前请准备由此报告工具使用的私有历史快照。当前版本不支持仅凭 Flex Token 从零生成历史快照。请勿将私人历史包、真实账单、Token 或生成的页面上传至公开仓库。
+本仓库基于 [free1ze/ibkr-long-term-review](https://github.com/free1ze/ibkr-long-term-review)，新增了无需历史快照的 [Docker 本机部署](PRIVATE.md)。首次运行先校验近期单日账单，再按过去 365 个日历日逐日回填。第一份通过校验的日终持仓和净值作为基准，后续累计成交和损益。中断后可从已对账日期继续。
+
+本机版使用 `run-private.sh` 和 `compose.loopback.yaml`，只在 `127.0.0.1:8792` 提供页面。下方的 Windows 和公网服务器方案仍需私有历史包 `ibkr-seed.tar.gz`。请勿将 Token、账户信息、原始报表、历史包或生成的页面提交到 Git。
 
 ## 快速验证
 
 在已安装 Python 3.12 和 IANA 时区数据的环境中执行以下命令。所有测试使用模拟数据，无需登录券商。
 
 ```bash
-git clone https://github.com/free1ze/ibkr-long-term-review.git
+git clone https://github.com/lucas-backup/ibkr-long-term-review.git
 cd ibkr-long-term-review
 python -B app/test_sync.py
+python -B app/test_daily.py
 ```
 
-## 本机快速开始
+## Windows 本机部署（需要历史包）
 
 先将历史包解压到本目录，确认存在 `seed/index.html`、`seed/charts.html` 和 `seed/account.sha256`。按下方说明在 IBKR 建立查询，再双击同目录的「设置自动更新.cmd」。依次填入正式账单 ID、可选的成交确认 ID 和 Token。设置完成自动尝试补拉，报告位于 `runtime/site/current/index.html` 和 `runtime/site/current/charts.html`。独立的历史 CSV 和风险复盘保留原样。
 
@@ -27,14 +30,14 @@ Windows 版使用当前账户的 Python 3.12、tzdata 和任务计划程序。�
    - Change in NAV（净资产变动）
    - Net Asset Value (NAV) Summary in Base（本位币净资产摘要）
    - Mark-to-Market Performance Summary in Base（本位币按市值计价表现）
-3. 选 XML 和 Last Business Day。日期 YYYYMMDD、时间 HHmmss，日期和时间用分号分隔，美东时间。Continue → Create。记下 Query ID。
+3. 选 XML。本机 Docker 版可保留 Last 365 Calendar Days，程序会按指定日期逐日请求。使用历史包的部署方式请选择 Last Business Day。日期 YYYYMMDD、时间 HHmmss，日期和时间用分号分隔，美东时间。Continue → Create。记下 Query ID。
 4. 在同一页面点 Flex Web Service Configuration 的齿轮，启用并保存 Token。有固定公网出口 IP 时可限制为服务器出口 IP。Token 到期后需要更新。不要把 Token 发到聊天、邮件或命令行参数里。
 
 5. 如需收盘后尽早看到成交，再建一个 Trade Confirmation Flex Query，选同一账户、Trade Confirmations 的 Executions 明细、全部字段和 XML，日期时间格式同上。选当日，程序会按交易日请求。只填 Activity ID 也能自动更新正式报告。[IBKR 的说明](https://www.interactivebrokers.com/support/faq/content/download-trade-confirmation-reports-43883490)指出，成交确认可在交易当天查看，正式账单在次日可用。
 
 [官方查询设置](https://www.ibkrguides.com/clientportal/performanceandstatements/activityflex.htm) · [官方 Token 设置](https://www.interactivebrokers.com/docs/web-api/flex-web-service/client-portal-configuration/enable-and-create-access-token)
 
-## 在服务器启动
+## 公网服务器部署（需要历史包）
 
 时间轴下图默认展示现金与负债。历史快照末日取账单现金正负余额及已结算净现金，此前按各币种流水、汇率及账期内不变的期货分区美元余额估算。后续每日使用净资产摘要的 cashLong 和 cashShort，两者缺失或与 cash 无法核对时仅显示净额。现金负余额不代表实际计息借款，也不包含证券空头、应计利息等其他负项。
 
@@ -42,7 +45,7 @@ Windows 版使用当前账户的 Python 3.12、tzdata 和任务计划程序。�
 
 ```bash
 umask 077
-git clone https://github.com/free1ze/ibkr-long-term-review.git
+git clone https://github.com/lucas-backup/ibkr-long-term-review.git
 cd ibkr-long-term-review
 tar -xzf "$HOME/ibkr-seed.tar.gz"
 bash install.sh
