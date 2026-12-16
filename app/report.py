@@ -34,6 +34,12 @@ def advance(state,stmt):
     prev=daily[old]
     require(abs(D(str(prev['nav']))-item['opening'])<D('.03'),'starting NAV differs from prior close')
     require(not item['trades'] or item['trades'][0]['day']>old,'overlapping execution dates')
+    if item['grants']:
+        require(abs(D(str(prev['cash']))-item['opening_cash'])<D('.03'),'stock grant opening cash differs from prior close')
+        quantities={row[0]:D(str(row[1])) for row in state['hold']}
+        for event in item['grants']:
+            require(quantities.get(event['name'],D(0))==D(event['mtm_prior']),'stock grant opening MTM differs from prior position')
+        data['gifts'].extend(item['grants'])
     for r in item['trades']:
         r['i']=len(data['records'])
         data['records'].append(r)

@@ -42,7 +42,11 @@ def request(token,query,day=None):
         params={'v':'3','t':token,'q':ref}
     raise Check('IBKR Flex timeout')
 
-def date(s):return dt.date.fromisoformat(s.replace('/','-'))
+def date(s):
+    # Python before 3.11 only accepts hyphenated ISO dates.
+    if re.fullmatch(r'[0-9]{8}',s):
+        return dt.date(int(s[:4]),int(s[4:6]),int(s[6:]))
+    return dt.date.fromisoformat(s.replace('/','-'))
 def num(a,k,default=None):
     val=a.get(k)
     if val in (None,''):val=default
@@ -104,12 +108,14 @@ def parse(stmt):
     require(abs(num(nav,'endingValue')-num(eq,'total'))<Dec('.03'),'NAV sections disagree')
     require(stmt.find('OpenPositions') is not None or (not num(eq,'stock','0') and not num(eq,'options','0')),'missing Open Positions')
     held={}
+    position_ids={}
     for x in stmt.iter('OpenPosition'):
         a=x.attrib
         if a.get('levelOfDetail','SUMMARY')!='SUMMARY':continue
         k,n,s=ident(a)
         require(n not in held and date(a['reportDate'])==end,'duplicate or stale position')
         held[n]=[n,num(a,'position'),num(a,'costBasisPrice'),num(a,'markPrice'),num(a,'positionValue'),num(a,'fifoPnlUnrealized')]
+        position_ids[n]=a.get('conid')
     for cat,field in [('S','stock'),('O','options')]:
         v=sum(row[4] for n,row in held.items() if (' ' in n)==(cat=='O'))
         require(abs(v-num(eq,field,'0'))<Dec('.10'),'positions vs NAV mismatch')
@@ -163,9 +169,41 @@ def parse(stmt):
     require(not (set(held)|{t['name'] for t in trades if t['k']!='F'})-set(pnl),'missing MTM contract totals')
     flow=sum(num(nav,key,'0') for key in ['depositsWithdrawals','internalCashTransfers','assetTransfers','grantActivity'])
     cash=num(eq,'cash')
+    grants=[]
+    grant_rows=list(stmt.findall('./StockGrantActivities/StockGrantActivity'))
+    grant_value=num(nav,'grantActivity','0')
+    opening_cash=None
+    if grant_rows or grant_value:
+        require(grant_rows,'include Stock Grant Activity detail')
+        cash_rows=[x.attrib for x in stmt.findall('./CashReport/CashReportCurrency')
+                   if x.get('currency')=='BASE_SUMMARY' and date(x.attrib['toDate'])==end]
+        require(len(cash_rows)==1 and abs(num(cash_rows[0],'endingCash')-cash)<Dec('.03'),'stock grant cash summary mismatch')
+        opening_cash=num(cash_rows[0],'startingCash')
+        net=Dec(0)
+        seen=set()
+        for node in grant_rows:
+            a=node.attrib
+            require(a.get('accountId')==stmt.attrib.get('accountId') and a.get('accountId'),'wrong stock grant account')
+            require(re.match(r'^Stock Award Grant(?:\s|$)',a.get('activityDescription',''),re.I),'unsupported stock grant activity')
+            require(date(a['reportDate'])==end==date(a['awardDate']),'stock grant date mismatch')
+            k,n,s=ident(a)
+            conid=a.get('conid','')
+            require(k=='S' and conid.isdigit() and position_ids.get(n)==conid,'stock grant position identity mismatch')
+            require(conid not in seen,'duplicate or ambiguous stock grant detail')
+            seen.add(conid)
+            qty,price,value,fx=(num(a,key) for key in ('quantity','price','value','fxRateToBase'))
+            require(qty>0 and price>0 and fx>0 and abs(qty*price-value)<Dec('.03'),'stock grant value mismatch')
+            net+=value*fx
+            mtm_rows=[x.attrib for x in stmt.iter('MTMPerformanceSummaryUnderlying') if x.get('conid')==conid]
+            require(len(mtm_rows)==1 and num(mtm_rows[0],'closeQuantity')==held[n][1],'stock grant MTM quantity mismatch')
+            t=dt.datetime.combine(end,dt.time(23,59,59),tzinfo=NY)
+            grants.append(dict(t=t.strftime('%Y-%m-%d %H:%M:%S'),day=end.isoformat(),ms=int(t.timestamp()*1000),
+                               sym=s,name=n,k=k,qty=str(qty),price=0,plot=float(price),side='E',
+                               act='股票授予（非成交）',mtm_prior=str(num(mtm_rows[0],'prevCloseQuantity'))))
+        require(abs(net-grant_value)<Dec('.03'),'stock grant value differs from NAV')
     funding=None
     if eq.get('cashLong') and eq.get('cashShort'):
         pos,neg=num(eq,'cashLong'),num(eq,'cashShort')
         if pos>=0>=neg and abs(pos+neg-cash)<Dec('.02'):
             funding=dict(positive=float(pos),negative=float(neg),source='statement')
-    return dict(day=end,opening=num(nav,'startingValue'),nav=num(nav,'endingValue'),cash=cash,funding=funding,held=held,pnl=pnl,flow=flow,trades=sorted(trades,key=lambda t:t['t']))
+    return dict(day=end,opening=num(nav,'startingValue'),nav=num(nav,'endingValue'),cash=cash,funding=funding,held=held,pnl=pnl,flow=flow,trades=sorted(trades,key=lambda t:t['t']),grants=grants,opening_cash=opening_cash)

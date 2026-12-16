@@ -88,6 +88,45 @@ class DailyTests(unittest.TestCase):
         with self.assertRaisesRegex(flex.Check, 'MTM grand total'):
             flex.parse(stmt)
 
+    def test_stock_award_repairs_positions_without_trade_or_gain(self):
+        import xml.etree.ElementTree as ET
+        stmt = mock_report(self.base, str(DUE))
+        nav = stmt.find('ChangeInNAV')
+        eq = stmt.find('.//EquitySummaryByReportDateInBase')
+        pos = stmt.find('.//OpenPosition')
+        mtm = stmt.find('.//MTMPerformanceSummaryUnderlying')
+        assert nav is not None and eq is not None and pos is not None and mtm is not None
+        nav.attrib.update(endingValue='1150', grantActivity='50')
+        eq.attrib.update(total='1150', stock='150')
+        pos.attrib.update(conid='123', position='1.5', positionValue='150')
+        mtm.attrib.update(conid='123', prevCloseQuantity='1', closeQuantity='1.5')
+        cash = ET.SubElement(stmt, 'CashReport')
+        ET.SubElement(cash, 'CashReportCurrency', currency='BASE_SUMMARY',
+                      fromDate='20261215', toDate='20261215', startingCash='1000', endingCash='1000')
+        grants = ET.SubElement(stmt, 'StockGrantActivities')
+        row = ET.SubElement(grants, 'StockGrantActivity', accountId='dummy', conid='123', symbol='DEMO',
+                            currency='USD', assetCategory='STK', activityDescription='Stock Award Grant',
+                            reportDate='20261215', awardDate='20261215', quantity='.5', price='100',
+                            value='50', fxRateToBase='1')
+        import copy
+        state = copy.deepcopy(self.base)
+        self.assertTrue(report.advance(state, stmt))
+        self.assertEqual(state['hold'][0][1], 1.5)
+        self.assertEqual(state['data']['records'], [])
+        self.assertEqual(len(state['data']['gifts']), 1)
+        self.assertEqual(state['data']['daily'][str(DUE)]['pnl'], 0)
+        self.assertEqual(state['data']['daily'][str(DUE)]['ret'], 0)
+        for field, val, error in [('value','49','grant value'),('accountId','other','grant account'),('activityDescription','Other','unsupported stock grant')]:
+            with self.subTest(field=field):
+                old=row.get(field)
+                row.set(field,val)
+                with self.assertRaisesRegex(flex.Check,error):
+                    report.advance(copy.deepcopy(self.base),stmt)
+                row.set(field,old)
+        eq.set('cash','999')
+        with self.assertRaisesRegex(flex.Check,'cash summary'):
+            report.advance(copy.deepcopy(self.base),stmt)
+
     def test_real_path_with_mock_transport(self):
         first=mock_report(self.base,str(DUE))
         with patch.object(market,'target',return_value=DUE),patch.object(flex,'request',return_value=first):
