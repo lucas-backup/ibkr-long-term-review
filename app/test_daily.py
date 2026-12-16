@@ -72,6 +72,22 @@ class DailyTests(unittest.TestCase):
         with self.assertRaisesRegex(flex.Check, 'MTM grand total'):
             flex.parse(stmt)
 
+    def test_mtm_other_fees_are_included_in_grand_total(self):
+        import xml.etree.ElementTree as ET
+        stmt = mock_report(self.base, str(DUE), True)
+        mtm = stmt.find('MTMPerformanceSummaryInBase')
+        assert mtm is not None
+        ET.SubElement(mtm, 'MTMPerformanceSummaryUnderlying', assetCategory='',
+                      description='Other Fees', total='-1')
+        ET.SubElement(mtm, 'MTMPerformanceSummaryUnderlying', assetCategory='',
+                      description='Broker Interest', total='-3')
+        total = ET.SubElement(mtm, 'MTMPerformanceSummaryUnderlying', assetCategory='',
+                              description='Total P/L', total='-2')
+        self.assertEqual(flex.parse(stmt)['pnl'], {'DEMO': 0, 'TEST': 2})
+        total.set('total', '2')
+        with self.assertRaisesRegex(flex.Check, 'MTM grand total'):
+            flex.parse(stmt)
+
     def test_real_path_with_mock_transport(self):
         first=mock_report(self.base,str(DUE))
         with patch.object(market,'target',return_value=DUE),patch.object(flex,'request',return_value=first):

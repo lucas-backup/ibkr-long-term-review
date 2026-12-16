@@ -117,10 +117,18 @@ def parse(stmt):
     require(stmt.find('MTMPerformanceSummaryInBase') is not None,'include MTM Performance Summary in Base')
     grand_total=None
     detail_total=Dec(0)
+    adjustments=set()
     for x in stmt.iter('MTMPerformanceSummaryUnderlying'):
         a=x.attrib
         total=num(a,'total')
         if a.get('assetCategory')=='' and not any(a.get(k) for k in ('symbol','underlyingSymbol','conid','securityID','underlyingConid')):
+            label=a.get('description','').strip().casefold()
+            if label in ('other fees','broker interest'):
+                require(label not in adjustments,'duplicate MTM account adjustment')
+                adjustments.add(label)
+                detail_total+=total
+                continue
+            require(label in ('','total p/l'),'unknown MTM summary row')
             require(grand_total is None,'duplicate MTM grand total')
             grand_total=total
             continue
