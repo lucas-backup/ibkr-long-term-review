@@ -98,10 +98,13 @@ def confirmations(stmt,day,account):
 def prior_session_fx(stmt,a,executed,start,end):
     prior=start-dt.timedelta(days=1)
     while not session(prior):prior-=dt.timedelta(days=1)
+    # FX can execute on Sunday evening even when the Monday posting date is a NYSE holiday.
+    sunday_reopen=(executed.weekday()==6 and executed.hour>=17 and start==end
+                   and executed.date()+dt.timedelta(days=1)==end)
     stable=('tradeID','transactionID')
     corrections=('origTradeID','origTransactionID','origTradeDate','origOrderID','relatedTradeID','relatedTransactionID')
     try:
-        if (a.get('assetCategory')!='CASH' or executed!=prior or date(a['tradeDate'])!=end or date(a['reportDate'])!=end
+        if (a.get('assetCategory')!='CASH' or (executed.date()!=prior and not sunday_reopen) or date(a['tradeDate'])!=end or date(a['reportDate'])!=end
             or any(a.get(k) not in ('','0',None) for k in corrections) or a.get('notes','').strip()
             or not all(a.get(k,'').isdigit() and int(a[k])>0 for k in stable)):
             return False
@@ -174,7 +177,7 @@ def parse(stmt):
         require(len(digits)>=14,'use YYYYMMDD and HHmmss')
         t=dt.datetime.strptime(digits[:14],'%Y%m%d%H%M%S').replace(tzinfo=NY)
         late_fx=not (start<=t.date()<=end)
-        if late_fx:require(k=='F' and prior_session_fx(stmt,a,t.date(),start,end),'historical correction needs review')
+        if late_fx:require(k=='F' and prior_session_fx(stmt,a,t,start,end),'historical correction needs review')
         qty=abs(num(a,'quantity'))
         price=num(a,'tradePrice')
         require(a['buySell'] in ('BUY','SELL') and qty>0,'invalid trade')

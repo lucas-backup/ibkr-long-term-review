@@ -222,6 +222,34 @@ class DailyTests(unittest.TestCase):
         with self.assertRaisesRegex(flex.Check,'opening cash'):
             report.advance(copy.deepcopy(self.base),stmt)
 
+    def test_sunday_evening_fx_posts_to_monday_holiday(self):
+        import copy
+        import xml.etree.ElementTree as ET
+        seed=copy.deepcopy(self.base)
+        seed['data']['daily']['2026-09-04']=seed['data']['daily'].pop('2026-12-14')
+        stmt=mock_report(seed,'2026-09-07')
+        trades=stmt.find('Trades')
+        assert trades is not None
+        row=ET.SubElement(trades,'Trade',accountId='dummy',assetCategory='CASH',symbol='EUR.USD',conid='123',
+                         dateTime='20260906;173000',tradeDate='20260907',reportDate='20260907',tradeID='21',
+                         transactionID='43',quantity='10',tradePrice='1.1',buySell='BUY',levelOfDetail='EXECUTION')
+        ET.SubElement(ET.SubElement(stmt,'StmtFunds'),'StatementOfFundsLine',accountId='dummy',
+                      assetCategory='CASH',symbol='EUR.USD',conid='123',activityCode='FOREX',
+                      date='20260907',reportDate='20260907',tradeID='21',transactionID='43',
+                      tradeQuantity='10',tradePrice='1.1',buySell='BUY')
+        ET.SubElement(ET.SubElement(stmt,'CashReport'),'CashReportCurrency',currency='BASE_SUMMARY',
+                      toDate='20260907',startingCash='1000',endingCash='1000')
+        state=copy.deepcopy(seed)
+        self.assertTrue(report.advance(state,stmt))
+        self.assertEqual(state['data']['records'][0]['day'],'2026-09-07')
+        self.assertEqual(state['data']['records'][0]['t'],'2026-09-06 17:30:00')
+        self.assertFalse(state['data']['daily']['2026-09-07']['session'])
+        self.assertTrue(state['data']['daily']['2026-09-07']['flex'])
+        self.assertFalse(state['data']['daily']['2026-09-06']['flex'])
+        row.set('dateTime','20260906;165959')
+        with self.assertRaisesRegex(flex.Check,'historical correction'):
+            report.advance(copy.deepcopy(seed),stmt)
+
     def test_real_path_with_mock_transport(self):
         first=mock_report(self.base,str(DUE))
         with patch.object(market,'target',return_value=DUE),patch.object(flex,'request',return_value=first):
