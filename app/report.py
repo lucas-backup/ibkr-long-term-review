@@ -34,8 +34,16 @@ def advance(state,stmt):
     prev=daily[old]
     require(abs(D(str(prev['nav']))-item['opening'])<D('.03'),'starting NAV differs from prior close')
     require(not item['trades'] or item['trades'][0]['day']>old,'overlapping execution dates')
+    if item['opening_cash'] is not None:
+        require(abs(D(str(prev['cash']))-item['opening_cash'])<D('.03'),'opening cash differs from prior close')
+    key=lambda trade:tuple(trade[k] for k in ('t','name','qty','price'))
+    fx_seen={key(t) for t in data['records'] if t['k']=='F'}
+    for trade in item['trades']:
+        if trade.get('late_fx'):
+            fingerprint=key(trade)
+            require(fingerprint not in fx_seen,'duplicate historical FX execution')
+            fx_seen.add(fingerprint)
     if item['grants']:
-        require(abs(D(str(prev['cash']))-item['opening_cash'])<D('.03'),'stock grant opening cash differs from prior close')
         quantities={row[0]:D(str(row[1])) for row in state['hold']}
         for event in item['grants']:
             require(quantities.get(event['name'],D(0))==D(event['mtm_prior']),'stock grant opening MTM differs from prior position')

@@ -155,6 +155,51 @@ class DailyTests(unittest.TestCase):
         with self.assertRaisesRegex(flex.Check,'unmatched stock award'):
             report.advance(copy.deepcopy(self.base),stmt)
 
+    def test_prior_session_fx_requires_matching_funds_ledger(self):
+        import copy
+        import xml.etree.ElementTree as ET
+        stmt=mock_report(self.base,str(DUE))
+        trades=stmt.find('Trades')
+        assert trades is not None
+        x=ET.SubElement(trades,'Trade',accountId='dummy',assetCategory='CASH',symbol='EUR.USD',conid='123',
+                        dateTime='20261214;234501',tradeDate='20261215',reportDate='20261215',tradeID='21',
+                        transactionID='43',quantity='10',tradePrice='1.1',buySell='BUY',levelOfDetail='EXECUTION')
+        ledger=ET.SubElement(ET.SubElement(stmt,'StmtFunds'),'StatementOfFundsLine',accountId='dummy',
+                             assetCategory='CASH',symbol='EUR.USD',conid='123',activityCode='FOREX',
+                             date='20261215',reportDate='20261215',tradeID='21',transactionID='43',
+                             tradeQuantity='10',tradePrice='1.1',buySell='BUY')
+        cash=ET.SubElement(ET.SubElement(stmt,'CashReport'),'CashReportCurrency',currency='BASE_SUMMARY',
+                          toDate='20261215',startingCash='1000',endingCash='1000')
+        state=copy.deepcopy(self.base)
+        self.assertTrue(report.advance(state,stmt))
+        trade=state['data']['records'][0]
+        self.assertEqual((trade['t'],trade['day']),('2026-12-14 23:45:01','2026-12-15'))
+        self.assertTrue(trade['late_fx'])
+        self.assertNotIn('tradeID',trade)
+        prior=copy.deepcopy(self.base)
+        prior['data']['records'].append(dict(trade, day='2026-12-14'))
+        with self.assertRaisesRegex(flex.Check,'duplicate historical FX'):
+            report.advance(prior,stmt)
+        monday=copy.deepcopy(stmt)
+        for node in monday.iter():
+            for key,value in node.items():
+                if value=='20261215':node.set(key,'20261214')
+        monday.find('.//Trade').set('dateTime','20261211;234501')
+        self.assertEqual(flex.parse(monday)['trades'][0]['day'],'2026-12-14')
+        monday.find('.//Trade').set('dateTime','20261210;234501')
+        with self.assertRaisesRegex(flex.Check,'historical correction'):
+            flex.parse(monday)
+        for node, field, bad in [(ledger,'tradeID','5'),(ledger,'tradePrice','2'),(x,'origTradeID','99'),(x,'assetCategory','STK')]:
+            previous=node.get(field)
+            node.set(field,bad)
+            with self.assertRaisesRegex(flex.Check,'historical correction'):
+                report.advance(copy.deepcopy(self.base),stmt)
+            if previous is None:node.attrib.pop(field)
+            else:node.set(field,previous)
+        cash.set('startingCash','999')
+        with self.assertRaisesRegex(flex.Check,'opening cash'):
+            report.advance(copy.deepcopy(self.base),stmt)
+
     def test_real_path_with_mock_transport(self):
         first=mock_report(self.base,str(DUE))
         with patch.object(market,'target',return_value=DUE),patch.object(flex,'request',return_value=first):

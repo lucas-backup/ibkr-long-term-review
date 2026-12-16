@@ -95,6 +95,26 @@ def confirmations(stmt,day,account):
         rows.append([stamp.strftime('%H:%M:%S'),a['symbol'],'买入' if a['buySell']=='BUY' else '卖出',f'{qty:f}',f'{price:f}',a.get('currency','')])
     return dict(day=day.isoformat(),rows=sorted(rows))
 
+def prior_session_fx(stmt,a,executed,start,end):
+    prior=start-dt.timedelta(days=1)
+    while not session(prior):prior-=dt.timedelta(days=1)
+    stable=('tradeID','transactionID')
+    corrections=('origTradeID','origTransactionID','origTradeDate','origOrderID','relatedTradeID','relatedTransactionID')
+    try:
+        if (a.get('assetCategory')!='CASH' or executed!=prior or date(a['tradeDate'])!=end or date(a['reportDate'])!=end
+            or any(a.get(k) not in ('','0',None) for k in corrections) or a.get('notes','').strip()
+            or not all(a.get(k,'').isdigit() and int(a[k])>0 for k in stable)):
+            return False
+        rows=[x.attrib for x in stmt.findall('./StmtFunds/StatementOfFundsLine')
+              if all(x.get(k)==a[k] for k in stable)]
+        if len(rows)!=1:return False
+        row=rows[0]
+        return (row.get('activityCode')=='FOREX' and a.get('accountId')==row.get('accountId')==stmt.attrib.get('accountId')
+                and all(row.get(k)==a.get(k) for k in ('assetCategory','conid','symbol','buySell'))
+                and date(row['date'])==end==date(row['reportDate'])
+                and num(row,'tradeQuantity')==num(a,'quantity') and num(row,'tradePrice')==num(a,'tradePrice'))
+    except (KeyError,ValueError,Check):return False
+
 def parse(stmt):
     end=date(stmt.attrib['toDate'])
     start=date(stmt.attrib['fromDate'])
@@ -153,7 +173,8 @@ def parse(stmt):
         digits=re.sub('[^0-9]','',stamp)
         require(len(digits)>=14,'use YYYYMMDD and HHmmss')
         t=dt.datetime.strptime(digits[:14],'%Y%m%d%H%M%S').replace(tzinfo=NY)
-        require(start<=t.date()<=end,'historical correction needs review')
+        late_fx=not (start<=t.date()<=end)
+        if late_fx:require(k=='F' and prior_session_fx(stmt,a,t.date(),start,end),'historical correction needs review')
         qty=abs(num(a,'quantity'))
         price=num(a,'tradePrice')
         require(a['buySell'] in ('BUY','SELL') and qty>0,'invalid trade')
@@ -162,7 +183,8 @@ def parse(stmt):
         if a.get('openCloseIndicator') in ('O','C'):codes.append(a['openCloseIndicator'])
         inverse=n=='CNH.USD'
         side='E' if set(codes)&{'Ex','Ep','A'} else 'B' if (qty>0)!=inverse else 'S'
-        trades.append(dict(t=t.strftime('%Y-%m-%d %H:%M:%S'),day=t.date().isoformat(),ms=int(t.timestamp()*1000),sym=s,name=n,k=k,qty=float(qty),price=float(price),plot=float(1/price if inverse else price),side=side,code=codes,close=float(a['closePrice']) if a.get('closePrice') else None))
+        trades.append(dict(t=t.strftime('%Y-%m-%d %H:%M:%S'),day=(end if late_fx else t.date()).isoformat(),ms=int(t.timestamp()*1000),sym=s,name=n,k=k,qty=float(qty),price=float(price),plot=float(1/price if inverse else price),side=side,code=codes,close=float(a['closePrice']) if a.get('closePrice') else None))
+        if late_fx:trades[-1]['late_fx']=True
     require(not list(stmt.iter('Order')) or trades,'use Trades / Executions')
     if not trades:
         require(not num(nav,'commissions','0') and not num(nav,'forexCommissions','0'),'commission without executions, check Trades section')
@@ -173,12 +195,13 @@ def parse(stmt):
     grant_rows=list(stmt.findall('./StockGrantActivities/StockGrantActivity'))
     grant_value=num(nav,'grantActivity','0')
     opening_cash=None
-    if grant_rows or grant_value:
-        require(grant_rows,'include Stock Grant Activity detail')
+    if grant_rows or grant_value or any(t.get('late_fx') for t in trades):
         cash_rows=[x.attrib for x in stmt.findall('./CashReport/CashReportCurrency')
                    if x.get('currency')=='BASE_SUMMARY' and date(x.attrib['toDate'])==end]
-        require(len(cash_rows)==1 and abs(num(cash_rows[0],'endingCash')-cash)<Dec('.03'),'stock grant cash summary mismatch')
+        require(len(cash_rows)==1 and abs(num(cash_rows[0],'endingCash')-cash)<Dec('.03'),'cash summary mismatch for documented non-standard activity')
         opening_cash=num(cash_rows[0],'startingCash')
+    if grant_rows or grant_value:
+        require(grant_rows,'include Stock Grant Activity detail')
         net=Dec(0)
         awards={}
         for node in grant_rows:
