@@ -254,7 +254,7 @@ function createReplayChart(){
        if(y!=null)pointFor.set(r,{x,y})
      }
      if(x<0||x>width||anchor<0||anchor>height)continue;
-     const y=Math.max(13,Math.min(height-13,anchor+dir*12));
+     const y=Math.max(10,Math.min(height-10,anchor+dir*9));
      const last=badges.findLast(t=>t.side===g.side&&t.opt===g.opt&&Math.abs(t.x-x)<19&&Math.abs(t.y-y)<18);
      if(last){
        last.rows.push(...g.rows);
@@ -280,16 +280,23 @@ function createReplayChart(){
    const light=mode==='focus'||mode==='auto'&&dense;
    const links=[...paths.values()].filter(p=>!light||p.active);
    if(!current&&mode==='auto'&&dense){
-     const last=[...paths.values()].findLast(p=>p.a.x>=0&&p.b.x<=width);
-     if(last)links.push(last)
+     // Keep separated trades in view while suppressing crossing paths.
+     const candidates=[...paths.values()].reverse().filter(p=>p.a.x>=0&&p.b.x<=width);
+     for(const p of candidates){
+       if(links.length>=Math.max(2,Math.floor(width/115)))break;
+       if(links.some(q=>p.a.x<q.b.x+10&&q.a.x<p.b.x+10&&
+          Math.min(p.a.y,p.b.y)<Math.max(q.a.y,q.b.y)+14&&
+          Math.min(q.a.y,q.b.y)<Math.max(p.a.y,p.b.y)+14))continue;
+       links.push(p)
+     }
    }
    links.sort((a,b)=>(a.primary?2:a.active?1:0)-(b.primary?2:b.active?1:0));
    for(const {a,b,active,primary} of links){
      if(light&&links.length>5&&!primary)continue;
-     const weight=primary?2:active?1.6:1.35;
-     const color=primary?'#ffda89':active?'#ffda89c9':'#acd5ffbc';
-     line(a.x,a.y,b.x,b.y,'#0c1724bf',weight+2);
-     line(a.x,a.y,b.x,b.y,color,weight,[4,4]);drawnLinks++
+     const weight=primary?3.25:active?2.8:2.35;
+     const color=primary?'#ffdb78':active?'#ffda89eb':'#b3d9fff0';
+     line(a.x,a.y,b.x,b.y,'#071220e6',weight+2.5);
+     line(a.x,a.y,b.x,b.y,color,weight,Math.hypot(b.x-a.x,b.y-a.y)<36?[]:[7,6]);drawnLinks++
    }
    // Preserve the actual execution point when a label needs an offset.
    for(const g of badges){
@@ -311,20 +318,20 @@ function createReplayChart(){
    for(const g of [...targets].sort((a,b)=>Number(a.active)-Number(b.active))){
      const {x,y,dir,side,active,rows}=g,fill=colors[side];
      if(active){
-       ctx.beginPath();ctx.arc(x,y,11.5,0,2*Math.PI);ctx.fillStyle='#101923e8';ctx.fill();
-       ctx.strokeStyle=rows.includes(current)?'#edf7ff':'#ffda89';ctx.lineWidth=1.5;ctx.stroke()
+       ctx.beginPath();ctx.arc(x,y,8.3,0,2*Math.PI);ctx.fillStyle='#101923e8';ctx.fill();
+       ctx.strokeStyle=rows.includes(current)?'#edf7ff':'#ffda89';ctx.lineWidth=1.25;ctx.stroke()
      }
      if(!g.opt){
        const p=pointFor.get(rows.find(r=>r===current||r===mate));
-       dot(p?.x??g.origin,p?.y??g.anchor,active?3.8:2.6,fill)
+       dot(p?.x??g.origin,p?.y??g.anchor,active?3.1:2.1,fill)
      }
-     ctx.save();ctx.translate(x,y);ctx.scale(1,dir||1);
+     ctx.save();ctx.translate(x,y);ctx.scale(.68,.68*(dir||1));
      ctx.beginPath();ctx.moveTo(0,-9);
      for(const [u,v] of dir?[[8,0],[3.6,0],[3.6,8],[-3.6,8],[-3.6,0],[-8,0]]:[[7,0],[0,8],[-7,0]])ctx.lineTo(u,v);
      ctx.closePath();ctx.lineWidth=2.8;ctx.strokeStyle='#09141f';ctx.stroke();ctx.fillStyle=fill;ctx.fill();ctx.restore();
      if(rows.length>1){
        const text=String(rows.length),w=ctx.measureText(text).width+7;
-       const bx=[x+12+w/2,x-12-w/2].find(v=>v>=w/2&&v<width-w/2&&
+       const bx=[x+9+w/2,x-9-w/2].find(v=>v>=w/2&&v<width-w/2&&
          !targets.some(t=>t!==g&&Math.abs(t.x-v)<w/2+11&&Math.abs(t.y-y)<20));
        if(bx!=null){
          g.countX=bx;g.countWidth=w;
