@@ -274,6 +274,81 @@ class DailyTests(unittest.TestCase):
         self.assertEqual(self.calls,[DUE])
         self.assertEqual(len(service.load()['data']['records']),1)
 
+    def test_quote_opt_in_and_late_statement(self):
+        self.run_sync(2)
+        state=service.load()
+        self.assertEqual(state['allowed'],[])
+        due=DUE+market.DAY
+        stamp=lambda d,h:int(dt.datetime.combine(d,dt.time(h),market.NY).timestamp())
+        def fetch(url,params,*,timeout):
+            import json
+            self.assertEqual(params,dict(interval='1d',range='2y'))
+            sym=url.rsplit('/',1)[1]
+            self.assertIn(sym,['TEST','QQQ'])
+            q={'open':[100,10,103],'high':[102,9,108],'low':[99,5,100],'close':[101,8,None]}
+            meta=dict(symbol=sym,exchangeTimezoneName='America/New_York',
+                      regularMarketTime=stamp(due,16 if sym=='TEST' else 12),
+                      regularMarketPrice=106)
+            result=dict(meta=meta,timestamp=[stamp(d,10) for d in (DUE-market.DAY,DUE,due)],
+                        indicators=dict(quote=[q]))
+            return json.dumps(dict(chart=dict(result=[result])))
+        with patch.object(report,'get',side_effect=fetch) as get,patch.object(market,'target',return_value=due):
+            service.refresh_quotes(state,CFG,'')
+            service.refresh_quotes(state,dict(CFG,quotes=True),'')
+            get.assert_not_called()
+            service.publish_failure(dict(CFG,quotes='replay'),flex.Check('IBKR Flex timeout'))
+            self.assertEqual(get.call_count,2)
+        saved=service.load()
+        self.assertEqual(report.last(saved),str(DUE))
+        self.assertEqual(saved['data']['bars']['TEST'][str(due)],[103,108,100,106])
+        self.assertNotIn(str(due),saved['data']['bars']['QQQ'])
+        self.assertNotIn(str(DUE),saved['data']['bars']['TEST'])
+        self.assertIn('15 分钟后重试',(self.root/'site/current/index.html').read_text())
+        with patch.object(report,'get',side_effect=TimeoutError()):
+            self.assertEqual(report.quotes(saved,replay_symbols=True,through='2026-12-17'),2)
+        self.assertEqual(saved,service.load())
+
+    @unittest.skipUnless(__import__('os').getenv('BROWSER_TEST'),'browser opt-in')
+    def test_replay_home_and_links(self):
+        from playwright.sync_api import sync_playwright
+        self.run_sync(2)
+        state=service.load()
+        data=state['data']
+        trade=data['records'][0]
+        trade['day']='2026-12-14'
+        trade['t']='2026-12-14 11:00:00'
+        data['records'].append(dict(trade,i=1,qty=-1,price=104,plot=104,
+                                    t='2026-12-15 12:00:00',day=str(DUE),side='S'))
+        report.replay(data)
+        data['bars']={'TEST':{'2026-12-14':[100,103,99,101],str(DUE):[101,105,100,104],
+                              '2026-12-16':[103,109,102,106]}}
+        service.publish(state,'末日待同步')
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch()
+            tab=browser.new_page()
+            errors=[]
+            tab.on('pageerror',lambda e:errors.append(str(e)))
+            tab.set_default_timeout(2500)
+            tab.goto((self.root/'site/current/index.html').as_uri())
+            self.assertEqual(tab.locator('h1').inner_text(),'买卖与持仓回放')
+            self.assertEqual(tab.locator('#svg .candle').count(),3)
+            self.assertEqual(tab.locator('.tradeMarker').count(),2)
+            tab.locator('#timeline button').first.click()
+            self.assertEqual(tab.locator('.tradeLink.highlighted').count(),1)
+            self.assertIn('1 天',tab.locator('.duration').text_content())
+            tab.locator('[data-mate]').first.click()
+            self.assertEqual(tab.locator('#timeline .active').get_attribute('data-j'),'1')
+            tab.select_option('#lines','off')
+            self.assertEqual(tab.locator('.tradeLink').count(),0)
+            tab.select_option('#lines','all')
+            self.assertEqual(tab.locator('.tradeLink').count(),1)
+            tab.set_viewport_size(dict(width=390,height=844))
+            tab.locator('#annual').click()
+            self.assertFalse(tab.evaluate("document.documentElement.scrollWidth>innerWidth"))
+            self.assertNotIn('NaN',tab.locator('#svg').inner_html())
+            self.assertEqual(errors,[])
+            browser.close()
+
     def test_pending(self):
         def pending(t,q,day):
             if day==DUE:raise flex.Check('IBKR Flex 1003')

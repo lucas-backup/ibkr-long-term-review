@@ -52,7 +52,7 @@ def check(browser=False):
         assert when.strftime('%H:%M')==expected
         assert market.target(when)==d and market.target(when-dt.timedelta(seconds=1))<d
         assert market.next_check(when-dt.timedelta(minutes=1))==when
-        assert market.next_check(when)==when+dt.timedelta(hours=2)
+        assert market.next_check(when)==when+dt.timedelta(minutes=15)
     half=dt.date(2026,12,24)
     assert market.next_check(market.check_at(half),half).date()==dt.date(2026,12,28)
     assert market.target(market.check_at(dt.date(2026,7,3)))==dt.date(2026,7,2)
@@ -133,7 +133,8 @@ def check(browser=False):
                 tab.on('pageerror',lambda e:errors.append(str(e)))
                 tab.goto((service.ROOT/'index.html').as_uri())
                 tab.set_default_timeout(2500)
-                tab.locator('#title a').click()
+                assert tab.locator('h1').inner_text()=='买卖与持仓回放'
+                assert (service.ROOT/'index.html').read_bytes()==(service.ROOT/'charts.html').read_bytes()
                 tab.evaluate("setSymbol('TEST')")
                 assert tab.evaluate("lastDay==='2027-01-05' && ev.length===1 && D.daily[lastDay].nav===1102")
                 assert tab.evaluate("D.daily[lastDay].funding===null && !!document.querySelector('[data-cash=net]')")

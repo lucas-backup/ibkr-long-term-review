@@ -39,5 +39,5 @@ def next_check(now, through=None):
         day += DAY
     regular = check_at(day).astimezone(now.tzinfo)
     if through is None or through < due:
-        return min(regular, now + dt.timedelta(hours=2))
+        return min(regular, now + dt.timedelta(minutes=15))
     return regular

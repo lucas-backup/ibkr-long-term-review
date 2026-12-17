@@ -89,74 +89,71 @@ def advance(state,stmt):
     daily[day]=dict(rows=rows,flow=flow,nav=nav,cash=cash,funding=item['funding'],ret=(ret-1)*100,dd=(ret/high-1)*100,session=market.session(item['day']),flex=True,pnl=total)
     return True
 
-def quotes(state):
-    # Fixed original universe. No order dates, quantities or new trade symbols leave the server.
+def quotes(state, *, replay_symbols=False, through=None):
+    """Legacy opt-in uses the seed list only. Replay mode requests public symbols."""
     from concurrent.futures import ThreadPoolExecutor
     data=state['data']
+    symbols=set(state['allowed'])
+    if replay_symbols:
+        symbols=set(data['cases']) | {'QQQ'}
+    fx={r['sym'] for r in data['records'] if r['k']=='F'}
+    first,end=next(iter(data['daily'])),through or last(state)
     def fetch(s):
-        sym={'USDCNH':'USDCNH=X','USDJPY':'JPY=X','USDHKD':'HKD=X'}.get(s,s)
-        try:
-            require(re.fullmatch('[A-Z0-9.=-]+',sym),'symbol')
-            result=json.loads(get('https://query1.finance.yahoo.com/v8/finance/chart/'+sym,dict(range='1y',interval='1d')))['chart']['result'][0]
-            require(result['meta']['symbol']==sym,'symbol')
-            tz=__import__('zoneinfo').ZoneInfo(result['meta']['exchangeTimezoneName'])
-            q=result['indicators']['quote'][0]
-            updates={}
-            for i,t in enumerate(result['timestamp']):
-                day=dt.datetime.fromtimestamp(t,tz).date().isoformat()
-                if day>last(state):continue
-                vs=[q[k][i] for k in ['open','high','low','close']]
-                if all(v and math.isfinite(v) and v>0 for v in vs) and max(vs)==vs[1] and min(vs)==vs[2]:
-                    updates[day]=[round(v,6) for v in vs]
-            if updates:data['bars'].setdefault(s,{}).update(updates)
-            return not updates
-        except Exception:return True
-    with ThreadPoolExecutor(3) as pool:return sum(pool.map(fetch,state['allowed']))
+        if max(data['bars'].get(s,{}),default='')==end:
+            return False
+        if s in fx:
+            sym={'USDJPY':'JPY=X','USDHKD':'HKD=X'}.get(s,s+'=X')
+        else:
+            sym=s.replace('.','-')
+        if not re.fullmatch(r'[A-Z0-9][A-Z0-9.-]{0,17}(?:=X)?',sym):
+            return True
+        for host in ('query1','query2'):
+            try:
+                raw=get(f'https://{host}.finance.yahoo.com/v8/finance/chart/'+sym,
+                        dict(range='2y',interval='1d'),timeout=10)
+                result=json.loads(raw)['chart']['result'][0]
+                require(result['meta']['symbol']==sym,'symbol')
+                tz=__import__('zoneinfo').ZoneInfo(result['meta']['exchangeTimezoneName'])
+                q=result['indicators']['quote'][0]
+                meta=result['meta']
+                stamp=dt.datetime.fromtimestamp(meta.get('regularMarketTime') or 0,tz)
+                updates={}
+                for i,t in enumerate(result['timestamp']):
+                    day=dt.datetime.fromtimestamp(t,tz).date().isoformat()
+                    if not first<=day<=end:continue
+                    vs=[q[k][i] for k in ('open','high','low','close')]
+                    # The last daily close can be null for hours after the closing print.
+                    if (vs[3] is None and s not in fx and tz.key=='America/New_York'
+                        and stamp.date().isoformat()==day and market.session(stamp.date())
+                        and stamp>=market.check_at(stamp.date())-dt.timedelta(minutes=15)):
+                        vs[3]=meta.get('regularMarketPrice')
+                    if all(v and math.isfinite(v) and v>0 for v in vs) and max(vs)==vs[1] and min(vs)==vs[2]:
+                        updates[day]=[round(v,6) for v in vs]
+                if updates:
+                    data['bars'].setdefault(s,{}).update(updates)
+                    return False
+            except Exception:
+                continue  # Keep last good candles. Never log request URLs.
+        return True
+    with ThreadPoolExecutor(3) as pool:return sum(pool.map(fetch,sorted(symbols)))
 
 def render(state,status):
     data=state['data']
     end=last(state)
-    h=data['daily'][end]
     daily=data['daily']
-    by={}
-    for e in data['records']:
-        if e['k']!='F':
-            by.setdefault(e['sym'],[]).append([e['t'],e['name'],e['qty'],e['price'],';'.join(e['code'])])
-    rows=[[s,*data['pnlParts'][s],v,by.get(s,[]),[r for n,r in state['contracts'].items() if n.split()[0]==s]] for s,v in data['pnl'].items()]
-    rows.sort(key=lambda r:r[3])
-    count=len(data['records'])
-    fx=len({e['sym'] for e in data['records'] if e['k']=='F'})
-    counts=f"{len(rows)} 个证券标的　·　{fx} 个汇率　·　{count} 条记录"
-    cash=h['cash']
-    nav=h['nav']
-    value=sum(r[3] for r in h['rows'])
-    start=next(iter(daily.values()))['nav']
-    adjust=nav-start-state['flows']-h['pnl']
-    changes={'期初净资产':start,'外部资金及转入净额':state['flows'],'累计损益':h['pnl'],'应计及其他净值调整':adjust,'期末净资产':nav}
-    def metric(label,v,suffix=''):
-        color='' if label=='期末净资产' else 'neg' if v<0 else 'pos'
-        return f'<div><small>{label}</small><strong class="{color}">{v:,.2f}{suffix}</strong></div>'
-    metrics=metric('资金流调整后收益率 · 估算',h['ret'],'%')+metric('累计损益',h['pnl'])+metric('净流入及资产转入',state['flows'])+metric('期末净资产',nav)
-    leaders=rows[:2]+list(reversed(rows[2:][-2:]))
-    description='　 /　 '.join(r[0]+f' {r[3]:+,.2f}' for r in leaders)
-    stats=f'证券市值 {value:,.2f} 美元，现金净额 {cash:,.2f} 美元，应计及其他净额 {nav-cash-value:,.2f} 美元。'
-    idx=template('ibkr-ytd-template.html')
-    if state.get('close_baseline'):
-        idx=re.sub(r'<footer>.*?</footer>', '<footer>首份 Flex 日报以 __START__ 日终为基准。之后按日累计损益和成交，收益率为扣除资金流后的估算。__COUNTS__</footer>',idx)
-    for k,v in dict(END=end,STATUS=status,METRICS=metrics,CONTRIBUTIONS=description,N=len(rows),BALANCE=stats,COUNTS=counts,DATA=dump(rows),HOLD=dump(state['hold']),NAV=dump(changes),SCALE=max(1,max((abs(r[3]) for r in rows),default=0))).items():
-        idx=idx.replace('__'+k+'__',str(v))
+    counts=f"{len(data['cases'])} 个标的　·　{len(data['records'])} 条记录"
     chart=template('ibkr-charts.html')
     if state.get('close_baseline'):
         chart=re.sub(r'<footer>.*?</footer>', '<footer>基准为 __START__ 日终。此后按 IBKR 日报记录成交和持仓，损益按现金与证券市值变化扣除外部资金流计算。基准日及此前的成交未计入。收益率为估算，休市日沿用上次数据。</footer>',chart)
     data['pine']=template('ibkr-overlay.pine')
-    if data['bars'] and max(data['bars'].get('QQQ',{}),default='')<end:
+    if data['bars'].get('QQQ') and max(data['bars'].get('QQQ',{}),default='')<end:
         status+=' · QQQ 基准日线截至 '+max(data['bars'].get('QQQ',{}),default='—')
     for k,v in dict(OVERVIEW=template('ibkr-overview.html'),OVERVIEW_JS=template('ibkr-overview.js'),TRADE_LINKS=template('ibkr-links.js'),END=end,COUNTS=counts+'　·　'+status,PAYLOAD=dump(data)).items():
         chart=chart.replace('__'+k+'__',v)
     first=next(iter(daily))
     seed_end=state.get('seed_end') or next((day for day in reversed(daily) if 'flex' not in daily[day]),first)
-    pages={name:page.replace('__START__',first).replace('__SEED_END__',seed_end)
-           for name,page in [('index.html',idx),('charts.html',chart)]}
+    page=chart.replace('__START__',first).replace('__SEED_END__',seed_end)
+    pages=dict.fromkeys(('index.html','charts.html'),page)
     preview=state.get('preview')
     if preview and preview['day']>end:
         from html import escape

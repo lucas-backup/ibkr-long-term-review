@@ -96,7 +96,7 @@ def update(cfg,request=flex.request,pause=time.sleep):
     if state.get('preview',{}).get('day')!=due.isoformat() or end>=due or not cfg.get('confirm'):
         state.pop('preview',None)
     if end<due:
-        msg+=f' · 等待 {due} 正式账单'
+        msg+=f' · 等待 {due} 正式账单 · 15 分钟后重试'
         if cfg.get('confirm'):
             try:
                 pause(7)
@@ -104,15 +104,31 @@ def update(cfg,request=flex.request,pause=time.sleep):
                 state['preview']=flex.confirmations(stmt,due,state['account'])
             except Exception:
                 msg+=' · 成交预览暂未刷新'
-    if cfg.get('quotes',False) and (end>start or end>=due):
-        failed=report.quotes(state)
-        if failed:msg+=' · '+str(failed)+' 个行情请求未成功'
-    elif not cfg.get('quotes',False):msg+=' · 行情自动更新未启用'
+    msg=refresh_quotes(state,cfg,msg)
     save(state)
     publish(state,msg)
     if end>=due:(ROOT/'private'/'success').write_text(end.isoformat(),encoding='ascii')
     print('Published',end,msg,flush=True)
     return end
+
+def refresh_quotes(state,cfg,msg):
+    mode=cfg.get('quotes',False)
+    if mode is True or mode=='replay':
+        failed=report.quotes(state,replay_symbols=mode=='replay',through=market.target(now()).isoformat())
+        if failed:msg+=' · '+str(failed)+' 个行情请求未成功'
+    else:msg+=' · 行情自动更新未启用'
+    return msg
+
+def publish_failure(cfg,exc):
+    previous=load(optional=True)
+    if not previous:return
+    reason='账单核对未通过' if isinstance(exc,Check) else '同步暂时失败'
+    if isinstance(exc,Check) and str(exc).startswith('IBKR Flex '):
+        reason='IBKR 暂未返回有效日报'
+    msg=f"{reason} · 已对账至 {report.last(previous)} · {now():%m-%d %H:%M} 北京时间检查 · 15 分钟后重试"
+    msg=refresh_quotes(previous,cfg,msg)
+    if cfg.get('quotes'):save(previous)
+    publish(previous,msg)
 
 def health():
     # Allow 24 hours for the broker to publish. Closed days do not count.
@@ -139,8 +155,8 @@ def run():
             # urllib exceptions can include the full URL with a token.
             reason=str(exc) if isinstance(exc,Check) else type(exc).__name__
             print('Sync failed:',reason,flush=True)
-            previous=load(optional=True)
-            if previous:publish(previous,'同步未完成 · 数据截至 '+report.last(previous))
+            try:publish_failure(cfg,exc)
+            except Exception as problem:print('Refresh failed:',type(problem).__name__,flush=True)
             if oneshot:sys.exit(1)
             through=None
         target=market.next_check(now(),through)

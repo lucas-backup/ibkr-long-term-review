@@ -11,9 +11,9 @@ def require(ok,msg):
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args):return None
 
-def get(url,params):
+def get(url,params,*,timeout=45):
     request=urllib.request.Request(url+'?'+urllib.parse.urlencode(params),headers={'User-Agent':'IBKR-Private-Report/1.0'})
-    with urllib.request.build_opener(NoRedirect).open(request,timeout=45) as response:
+    with urllib.request.build_opener(NoRedirect).open(request,timeout=timeout) as response:
         content=response.read(16_000_001)
     require(len(content)<=16_000_000,'report too large')
     return content
