@@ -379,6 +379,27 @@ class DailyTests(unittest.TestCase):
             }''')
             self.assertEqual(tab.locator('.aOption').inner_text(),'（含期权 $200.00）')
             self.assertEqual(tab.locator('[data-s=TEST] .aTotal b').inner_text(),'$300.00')
+            legs=tab.locator('#allocTable .aLeg')
+            self.assertEqual(legs.count(),1)
+            for part in ('Call 看涨','$95','2026-12-18 到期','多头 1 张'):
+                self.assertIn(part,legs.inner_text())
+            tab.evaluate("""()=>{
+              const day=D.daily[lastDay],saved=day.group;
+              day.group=aggregate([['TEST 15JAN27 95.5 C',2,2,400],['TEST 19FEB27 90 P',-2,1,-200]]);
+              renderAllocation(lastDay);day.group=saved
+            }""")
+            self.assertEqual(legs.count(),2)
+            self.assertIn('$95.5',legs.first.inner_text())
+            self.assertIn('2027-01-15 到期',legs.first.inner_text())
+            for part in ('Put 看跌','$90','2027-02-19 到期','空头 2 张'):
+                self.assertIn(part,legs.last.inner_text())
+            self.assertEqual(tab.locator('#allocTable .aOption').inner_text(),'（期权 $600.00）')
+            self.assertEqual(tab.locator('#allocTable [data-s=TEST]').count(),1)
+            tab.set_viewport_size(dict(width=390,height=844))
+            self.assertFalse(tab.evaluate("document.documentElement.scrollWidth>innerWidth"))
+            tab.locator('#allocPrev').click()
+            self.assertEqual(legs.count(),0)
+            tab.locator('#allocLatest').click()
             tab.evaluate("D.daily[lastDay].cash=-50;renderAllocation(lastDay)")
             self.assertIn('现金负债',tab.locator('#allocCenter').inner_text())
             self.assertEqual(tab.locator('#navValue').text_content(),'$1,102.00')

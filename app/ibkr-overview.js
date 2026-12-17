@@ -3,7 +3,7 @@ const totals={},colors={},palette=['#6ab9dc','#70cfac','#a190de','#d4a362','#cc7
 function aggregate(rows){
  const map={};for(const [n,q,m,v] of rows){
  const k=base(n),r=map[k]??={k,abs:0,net:0,shares:0,opt:0,stockValue:0,optionValue:0,long:false,short:false};r.abs+=Math.abs(v);r.net+=v;if(q<0)r.short=true;else if(q>0)r.long=true;
- if(n===k){r.shares+=q;r.stockValue+=Math.abs(v)}else{r.opt+=q;r.optionValue+=Math.abs(v);r.hasOption=true}
+ if(n===k){r.shares+=q;r.stockValue+=Math.abs(v)}else{r.opt+=q;r.optionValue+=Math.abs(v);r.hasOption=true;if(q)(r.legs??=[]).push({name:n,qty:q})}
  }return Object.values(map).sort((a,b)=>b.abs-a.abs)
 }
 for(const [d,h] of Object.entries(D.daily)){h.group=aggregate(h.rows);h.gross=gross(h.rows);for(const r of h.group)totals[r.k]=(totals[r.k]||0)+r.abs}
@@ -36,6 +36,17 @@ function allocationFocus(key){
  $('allocCenter').innerHTML='<small>'+target.label+'</small><b>'+dollar(target.value)+'</b><small>'+
    (target.value<0?'负余额，不计入扇区':a.total?'占比 '+pct(target.pct):'暂无资产')+'</small>'
 }
+// Each option remains a separate position, even if a spread nets to zero contracts.
+const expiryMonths='JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC'.split(' ');
+function allocationLeg({name,qty}){
+ const [,expiry,strike,side]=name.split(' ');
+ const month=expiryMonths.indexOf(expiry.slice(2,5).toUpperCase())+1;
+ const date=month&&/^\d{2}[A-Za-z]{3}\d{2}$/.test(expiry)
+   ?'20'+expiry.slice(5)+'-'+String(month).padStart(2,'0')+'-'+expiry.slice(0,2):expiry;
+ const type=side==='C'?'<b class="call">Call 看涨</b>':side==='P'?'<b class="put">Put 看跌</b>':'';
+ const details=type?type+'<span>$'+strike+'</span><span>'+date+' 到期</span>':'<span>'+name+'</span>';
+ return '<span class="aLeg">'+details+'<span class="aSide">'+(qty<0?'空头':'多头')+' '+fmt(Math.abs(qty))+' 张</span></span>'
+}
 function renderAllocation(d){
  const h=D.daily[d];
  if(!h){$('allocDate').value=allocDay;return}
@@ -62,8 +73,9 @@ function renderAllocation(d){
    offset+=w;
    const tag=r===cash?'div':'button';
    const option=r.hasOption?'<small class="aOption">（'+(r.shares?'含期权 ':'期权 ')+dollar(r.optionValue)+'）</small>':'';
+   const legs=r.legs?.length?'<span class="aLegs">'+r.legs.map(allocationLeg).join('')+'</span>':'';
    lines.push('<'+tag+' class="aRow" '+attr+' style="--asset:'+r.color+'"><span><i></i>'+r.label+direction+'</span>'+
-     '<span class="aTotal"><b>'+dollar(r.value)+'</b>'+option+'</span><span class="aPct"><em><span style="width:'+w+'%"></span></em><b>'+(r.value<0||!total?'—':pct(w))+'</b></span></'+tag+'>')
+     '<span class="aTotal"><b>'+dollar(r.value)+'</b>'+option+'</span><span class="aPct"><em><span style="width:'+w+'%"></span></em><b>'+(r.value<0||!total?'—':pct(w))+'</b></span>'+legs+'</'+tag+'>')
  }
  $('allocSlices').innerHTML='<circle cx="110" cy="110" r="91" fill="none" stroke="#22303c" stroke-width="24"/>'+arcs.join('');
  $('concentration').hidden=Math.abs(h.nav-total)<.005;
