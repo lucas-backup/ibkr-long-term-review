@@ -370,6 +370,15 @@ class DailyTests(unittest.TestCase):
             tab.evaluate("setSymbol('TEST')")
             self.assertEqual(tab.locator('#allocDate').input_value(),str(DUE))
             self.assertEqual(tab.locator('#date').input_value(),str(DUE))
+            self.assertNotIn('期权',tab.locator('#allocTable .aRow').first.inner_text())
+            self.assertEqual(tab.locator('#allocTable .aOption').count(),0)
+            tab.evaluate('''()=>{
+              const group=aggregate([['TEST',1,100,100],['TEST 18DEC26 95 C',1,2,200]]);
+              const old=D.daily[lastDay].group;
+              D.daily[lastDay].group=group;renderAllocation(lastDay);D.daily[lastDay].group=old
+            }''')
+            self.assertEqual(tab.locator('.aOption').inner_text(),'（含期权 $200.00）')
+            self.assertEqual(tab.locator('[data-s=TEST] .aTotal b').inner_text(),'$300.00')
             tab.evaluate("D.daily[lastDay].cash=-50;renderAllocation(lastDay)")
             self.assertIn('现金负债',tab.locator('#allocCenter').inner_text())
             self.assertEqual(tab.locator('#navValue').text_content(),'$1,102.00')

@@ -3,7 +3,7 @@ const totals={},colors={},palette=['#6ab9dc','#70cfac','#a190de','#d4a362','#cc7
 function aggregate(rows){
  const map={};for(const [n,q,m,v] of rows){
  const k=base(n),r=map[k]??={k,abs:0,net:0,shares:0,opt:0,stockValue:0,optionValue:0,long:false,short:false};r.abs+=Math.abs(v);r.net+=v;if(q<0)r.short=true;else if(q>0)r.long=true;
- if(n===k){r.shares+=q;r.stockValue+=Math.abs(v)}else{r.opt+=q;r.optionValue+=Math.abs(v)}
+ if(n===k){r.shares+=q;r.stockValue+=Math.abs(v)}else{r.opt+=q;r.optionValue+=Math.abs(v);r.hasOption=true}
  }return Object.values(map).sort((a,b)=>b.abs-a.abs)
 }
 for(const [d,h] of Object.entries(D.daily)){h.group=aggregate(h.rows);h.gross=gross(h.rows);for(const r of h.group)totals[r.k]=(totals[r.k]||0)+r.abs}
@@ -53,7 +53,6 @@ function renderAllocation(d){
  shownAllocation={total,cash,rows};
  const arcs=[],lines=[];
  let offset=0;
- const amount=v=>v?money(v):'<span class="dim">—</span>';
  for(const r of rows){
    const direction=r.short?'<small class="aDir">'+(r.long?'多空':'空')+'</small>':'';
    const w=r.pct=total?Math.max(0,r.value)/total*100:0;
@@ -62,14 +61,14 @@ function renderAllocation(d){
    if(w>0)arcs.push('<circle '+attr+' cx="110" cy="110" r="91" pathLength="100" fill="none" stroke="'+r.color+'" stroke-width="24" stroke-dasharray="'+(w-gap)+' 100" stroke-dashoffset="-'+(offset+gap/2)+'"/>');
    offset+=w;
    const tag=r===cash?'div':'button';
+   const option=r.hasOption?'<small class="aOption">（'+(r.shares?'含期权 ':'期权 ')+dollar(r.optionValue)+'）</small>':'';
    lines.push('<'+tag+' class="aRow" '+attr+' style="--asset:'+r.color+'"><span><i></i>'+r.label+direction+'</span>'+
-     '<span class="aPart"><span class="mLabel">正股</span>'+amount(r.stockValue)+'</span><span class="aPart"><span class="mLabel">期权</span>'+amount(r.optionValue)+'</span>'+
-     '<b class="aTotal">'+dollar(r.value)+'</b><span class="aPct"><em><span style="width:'+w+'%"></span></em><b>'+(r.value<0||!total?'—':pct(w))+'</b></span></'+tag+'>')
+     '<span class="aTotal"><b>'+dollar(r.value)+'</b>'+option+'</span><span class="aPct"><em><span style="width:'+w+'%"></span></em><b>'+(r.value<0||!total?'—':pct(w))+'</b></span></'+tag+'>')
  }
  $('allocSlices').innerHTML='<circle cx="110" cy="110" r="91" fill="none" stroke="#22303c" stroke-width="24"/>'+arcs.join('');
  $('concentration').hidden=Math.abs(h.nav-total)<.005;
  $('concentration').innerHTML='饼图合计 <b>'+dollar(total)+'</b>';
- $('allocTable').innerHTML='<div class="aRow"><span>资产</span><span>正股 / ETF</span><span>期权</span><span>金额</span><span>占比</span></div>'+lines.join('');
+ $('allocTable').innerHTML='<div class="aRow"><span>资产</span><span>金额</span><span>占比</span></div>'+lines.join('');
  $('allocTable').scrollTop=0;
  $('allocNote').textContent='净值按日终净资产显示。饼图按证券市值绝对值与正现金之和计算占比。'+(h.cash<0?'负现金单列为负债，不计入饼图。':'')+'点击标的查看 K 线。';
  allocationFocus(null)
