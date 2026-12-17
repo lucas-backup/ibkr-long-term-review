@@ -4,7 +4,7 @@ import tempfile
 from pathlib import Path
 from unittest.mock import patch
 import unittest
-import flex, market, service, report, preflight
+import flex, market, service, report, preflight, binance_spot, json
 from test_sync import fixture, mock_report
 
 DUE = dt.date(2026,12,15)
@@ -334,7 +334,10 @@ class DailyTests(unittest.TestCase):
             tab.on('pageerror',lambda e:errors.append(str(e)))
             tab.set_default_timeout(2500)
             tab.goto((self.root/'site/current/index.html').as_uri())
-            self.assertEqual(tab.locator('h1').inner_text(),'买卖与持仓回放')
+            self.assertEqual(tab.locator('#ibkrView h1').inner_text(),'买卖与持仓回放')
+            self.assertEqual(tab.locator('section').first.get_attribute('id'),'allocation')
+            self.assertEqual(tab.locator('#navValue').text_content(),'$1,102.00')
+            tab.locator('#plot').scroll_into_view_if_needed()
             tab.wait_for_function("replayChart.markers.length===2")
             self.assertGreater(tab.locator('#tvChart canvas').count(),0)
             self.assertEqual(tab.evaluate("replayChart.candles.data().map(b=>b.close)"),[101,104,106])
@@ -362,12 +365,14 @@ class DailyTests(unittest.TestCase):
             self.assertEqual(tab.locator('#timeline .active').get_attribute('data-j'),'1')
             tab.locator('#allocPrev').click()
             self.assertIn('$1,000.00',tab.locator('#allocCenter').inner_text())
+            self.assertEqual(tab.locator('#navValue').text_content(),'$1,100.00')
             tab.locator('#allocLatest').click()
             tab.evaluate("setSymbol('TEST')")
             self.assertEqual(tab.locator('#allocDate').input_value(),str(DUE))
             self.assertEqual(tab.locator('#date').input_value(),str(DUE))
             tab.evaluate("D.daily[lastDay].cash=-50;renderAllocation(lastDay)")
             self.assertIn('现金负债',tab.locator('#allocCenter').inner_text())
+            self.assertEqual(tab.locator('#navValue').text_content(),'$1,102.00')
             self.assertEqual(tab.locator('#allocSlices [data-key]').count(),2)
             tab.evaluate("Object.assign(D.daily[lastDay],{group:[],gross:0,cash:100});renderAllocation(lastDay)")
             self.assertIn('100.00%',tab.locator('#allocCenter').inner_text())
@@ -399,6 +404,107 @@ class DailyTests(unittest.TestCase):
             self.assertEqual(errors,[])
             browser.close()
 
+    def test_spot_read_only_and_hot_reload(self):
+        self.run_sync(2)
+        path=self.root/'private'/'binance.json'
+        monitor=binance_spot.Monitor(path)
+        self.assertFalse(monitor.poll())
+        key,secret='A'*64,'B'*64
+        path.write_text(json.dumps(dict(api_key=key,api_secret=secret)))
+        path.chmod(0o644)
+        with patch.object(binance_spot,'request') as api:
+            self.assertTrue(monitor.poll())
+            self.assertIn('600',monitor.current['error'])
+            api.assert_not_called()
+        path.chmod(0o600)
+        with patch.object(binance_spot,'request',return_value={'enableReading':True,'enableWithdrawals':True}) as api:
+            self.assertTrue(monitor.poll())
+            self.assertIn('读取',monitor.current['error'])
+            self.assertEqual(api.call_count,1)
+        monitor.due=0
+        ledger=(path.parent/'state.json').read_bytes()
+        with patch.object(binance_spot,'request',side_effect=[
+            dict(enableReading=True,enableSpotAndMarginTrading=False,enableWithdrawals=False),
+            dict(accountType='SPOT',balances=[
+                dict(asset='BTC',free='.1',locked='.2'),dict(asset='USDT',free='25',locked='0'),
+                dict(asset='XYZ',free='4',locked='0'),dict(asset='NOPRICE',free='5',locked='0')]),
+            [dict(symbol='BTCUSDT',price='1000'),dict(symbol='XYZBTC',price='0.001')]
+        ]) as api,patch.object(service,'spot',monitor):
+            self.assertTrue(monitor.poll())
+            self.assertEqual([r['value'] for r in monitor.current['rows']],[300,25,4,None])
+            self.assertFalse(monitor.poll())
+            self.assertEqual(api.call_count,3)
+            api.assert_called_with(binance_spot.PRICES)
+            service.write_pages(service.published)
+            html=(self.root/'site/current/index.html').read_text()
+            self.assertIn('NOPRICE',html)
+            self.assertNotIn(key,html)
+            self.assertNotIn(secret,html)
+            self.assertEqual(ledger,(path.parent/'state.json').read_bytes())
+            path.unlink()
+            self.assertTrue(monitor.poll())
+            service.write_pages(service.published)
+            self.assertNotIn('NOPRICE',(self.root/'site/current/index.html').read_text())
+
+    def test_spot_network_and_permissions(self):
+        for flag in ('enableSpotAndMarginTrading','enableFutures','permitsUniversalTransfer','enableInternalTransfer'):
+            with self.assertRaises(binance_spot.Unavailable):
+                binance_spot.check_permissions({'enableReading':True,'enableWithdrawals':False,
+                                                'enableSpotAndMarginTrading':False,flag:True})
+        with self.assertRaises(ValueError):
+            binance_spot.holdings([dict(asset='<script>',free='1',locked='0')],[])
+        with patch.object(binance_spot,'credentials',return_value=('test','private')), \
+             patch.object(binance_spot,'request',side_effect=RuntimeError('private')):
+            monitor=binance_spot.Monitor(None)
+            monitor.poll()
+            self.assertNotIn('private',monitor.current['error'])
+        with patch.object(binance_spot.urllib.request,'build_opener') as build:
+            opener=build.return_value
+            opener.open.return_value.__enter__.return_value.read.return_value=b'{}'
+            binance_spot.request(binance_spot.ACCOUNT,('example','private'))
+            req=opener.open.call_args.args[0]
+            self.assertEqual(req.get_method(),'GET')
+            self.assertEqual(req.host,'api.binance.com')
+            self.assertIn('signature=',req.full_url)
+            self.assertNotIn('private',req.full_url)
+            self.assertNotIn('example',req.full_url)
+            binance_spot.request(binance_spot.PRICES)
+            self.assertNotIn('X-mbx-apikey',opener.open.call_args.args[0].headers)
+            with self.assertRaises(ValueError):
+                binance_spot.request('/api/v3/order')
+
+    @unittest.skipUnless(__import__('os').getenv('BROWSER_TEST'),'browser opt-in')
+    def test_spot_navigation(self):
+        from playwright.sync_api import sync_playwright
+        self.run_sync(2)
+        monitor=binance_spot.Monitor(None)
+        monitor.current=dict(at=1797489917,rows=[
+            dict(asset='BTC',free='0.03',locked='0.01',value=2000),
+            dict(asset='USDT',free='10',locked='0',value=10)])
+        with patch.object(service,'spot',monitor):
+            service.write_pages(service.published)
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch()
+            tab=browser.new_page()
+            errors=[]
+            tab.on('pageerror',lambda e:errors.append(str(e)))
+            tab.set_default_timeout(2500)
+            tab.goto((self.root/'site/current/index.html').as_uri()+'#binance')
+            for w in (1380,390):
+                tab.set_viewport_size(dict(width=w,height=850))
+                tab.locator('#spotTab').click()
+                self.assertIn('2,010.00',tab.locator('#spotRing').inner_text())
+                self.assertIn('0.01',tab.locator('#spotTable').inner_text())
+                self.assertFalse(tab.locator('#allocation').is_visible())
+                self.assertFalse(tab.evaluate("document.documentElement.scrollWidth>innerWidth"))
+                tab.locator('#ibkrTab').click()
+                self.assertEqual(tab.locator('#navValue').inner_text(),'$1,102.00')
+                self.assertEqual(tab.locator('#allocDate').input_value(),str(DUE))
+                self.assertFalse(tab.evaluate("document.documentElement.scrollWidth>innerWidth"))
+                self.assertFalse(tab.locator('#spotTable').is_visible())
+            self.assertEqual(errors,[])
+            browser.close()
+
     def test_pending(self):
         def pending(t,q,day):
             if day==DUE:raise flex.Check('IBKR Flex 1003')
@@ -426,7 +532,7 @@ class DailyTests(unittest.TestCase):
             errors=[]
             tab.on('pageerror', lambda e:errors.append(str(e)))
             tab.goto((self.root/'site/current/index.html').as_uri())
-            tab.locator('header a').first.click()
+            tab.locator('header a[href="#account"]').click()
             tab.set_default_timeout(3000)
             self.assertTrue(tab.locator('#allocLatest').is_disabled())
             self.assertEqual(tab.locator('#allocDate').input_value(),str(DUE))

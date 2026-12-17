@@ -2,7 +2,7 @@ import datetime as dt
 import json, os, sys, time, uuid, shutil, hashlib
 from pathlib import Path
 from zoneinfo import ZoneInfo
-import flex, report, market, daily
+import flex, report, market, daily, binance_spot
 from flex import Check, require
 
 ZONE=ZoneInfo('Asia/Shanghai')
@@ -27,13 +27,25 @@ def save(state):
     temp.write_text(report.dump(state),encoding='utf8')
     temp.replace(p)
 
+# Only keep rendered IBKR pages in memory. Binance refreshes neither call
+# Flex nor mutate its ledger, success marker, retry schedule or status text.
+spot = None
+published = None
+
 def publish(state,status):
+    global published
     pages=report.render(state,status)
+    write_pages(pages)
+    published=pages
+
+def write_pages(pages):
     root=ROOT/'site'
     root.mkdir(parents=True,exist_ok=True)
     dest=root/('v-'+uuid.uuid4().hex)
     dest.mkdir()
     for name,page in pages.items():
+        if spot and spot.current:
+            page=page.replace('const SPOT=null;', 'const SPOT='+report.dump(spot.current)+';', 1)
         (dest/name).write_text(page,encoding='utf8')
     # Both files in a generation move together. No raw data or credentials under site.
     link=root/'current'
@@ -136,6 +148,7 @@ def health():
     require(through>=market.target(now()-market.DAY),'overdue statement')
 
 def run():
+    global spot
     import fcntl
     ROOT.mkdir(parents=True,exist_ok=True)
     lock=(ROOT/'run.lock').open('a')
@@ -147,6 +160,8 @@ def run():
         previous=load(optional=bool(cfg.get('history_days')))
         if previous:publish(previous,'已保存的账单 · 等待同步')
     oneshot='--once' in sys.argv
+    if not oneshot:
+        spot=binance_spot.Monitor(ROOT/'private'/'binance.json')
     while True:
         try:
             through=update(cfg)
@@ -161,7 +176,16 @@ def run():
             through=None
         target=market.next_check(now(),through)
         print('Next check',target.isoformat(timespec='minutes'),flush=True)
-        while now()<target:time.sleep(max(.5,min(60,(target-now()).total_seconds())))
+        retry_publish=False
+        while now()<target:
+            if (spot.poll() or retry_publish) and published:
+                try:
+                    write_pages(published)
+                    retry_publish=False
+                except Exception:
+                    retry_publish=True
+                    print('Spot page publish failed',flush=True)
+            time.sleep(max(.5,min(60,(target-now()).total_seconds())))
 
 if __name__=='__main__':
     run()

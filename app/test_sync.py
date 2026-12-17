@@ -133,7 +133,7 @@ def check(browser=False):
                 tab.on('pageerror',lambda e:errors.append(str(e)))
                 tab.goto((service.ROOT/'index.html').as_uri())
                 tab.set_default_timeout(2500)
-                assert tab.locator('h1').inner_text()=='买卖与持仓回放'
+                assert tab.locator('#ibkrView h1').inner_text()=='买卖与持仓回放'
                 assert (service.ROOT/'index.html').read_bytes()==(service.ROOT/'charts.html').read_bytes()
                 tab.evaluate("setSymbol('TEST')")
                 assert tab.evaluate("lastDay==='2027-01-05' && ev.length===1 && D.daily[lastDay].nav===1102")

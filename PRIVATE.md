@@ -41,3 +41,15 @@ restrict,command="/usr/bin/python3 -I -B /path/to/ssh_deploy.py /path/to/release
 ```
 
 服务器在无网络的临时容器里测试目标提交，保留最近一次部署前的私有 state 快照，快进代码并重启原 updater。等待新页面发布并执行健康检查。Compose、网关和 loopback 服务的变更需单独发布。更改仓库中的 SSH 脚本不会替换仓库外的固定命令。撤销部署权限时仅移除这条专用公钥记录。
+
+## 可选的币安现货账户
+
+在运行 Docker 的服务器上创建专用的只读 HMAC Key，只开读取，关闭交易、划转和提现。请在服务器终端运行下列命令，参数为 updater 挂载到 /reports 的目录下的 private 子目录。脚本会检查 state.json，隐藏输入，并且不会覆盖已有文件。
+
+```sh
+python3 -I -B ops/set_binance_key.py /path/to/reports/private
+```
+
+也可在上述私有目录创建名为 binance.json 的 UTF-8 JSON 文件，权限 600，两个字段名为 api_key 和 api_secret。不要放进 site 目录，不要将文件、密钥或签名地址发到聊天或提交到仓库。移除该文件即可停止同步。已打开的页面需刷新才能看到变更。
+
+长驻 updater 约每分钟检查一次配置变化，每 15 分钟拉取一次现货。只向 api.binance.com 发送 GET 请求，先检查密钥权限，再查现货可用和冻结余额，另用不带凭据的公开价格折合 USDT。优先直接或逆向交易对，缺少时尝试经 BTC、USDC、BNB、ETH 折算。无报价资产不计入合计，页面会标明估值不完整。币安和 IBKR 在同一个受保护的报表内切换，访问者可查看两个账户。现货仅显示当前快照，不并入 IBKR 的净值、损益和历史。报告页面只包含展示所需的币种、数量、估值和时间。币安接口失败时继续正常处理 IBKR。

@@ -177,13 +177,14 @@ def render(state,status):
     chart=chart.replace('__LIGHTWEIGHT_CHARTS__',template(vendor+'lightweight-charts.standalone.production.js'))
     chart=chart.replace('__TV_NOTICE__',template(vendor+'NOTICE').strip())
     chart=chart.replace('__TV_LICENSE__',template(vendor+'LICENSE'))
+    chart=chart.replace('__SPOT_JS__',template('binance-spot.js'))
     chart=chart.replace('__REPLAY_CHART__',template('ibkr-replay.js'))
     for k,v in dict(OVERVIEW=template('ibkr-overview.html'),OVERVIEW_JS=template('ibkr-overview.js'),TRADE_LINKS=template('ibkr-links.js'),END=end,COUNTS=counts+'　·　'+status,PAYLOAD=dump(data)).items():
         chart=chart.replace('__'+k+'__',v)
     first=next(iter(daily))
     seed_end=state.get('seed_end') or next((day for day in reversed(daily) if 'flex' not in daily[day]),first)
     page=chart.replace('__START__',first).replace('__SEED_END__',seed_end)
-    pages=dict.fromkeys(('index.html','charts.html'),page)
+    block=''
     preview=state.get('preview')
     if preview and preview['day']>end:
         from html import escape
@@ -194,5 +195,5 @@ def render(state,status):
         <div style="max-height:240px;overflow:auto"><table style="width:100%;margin-top:12px;text-align:left">
         <thead><tr><th>美东时间</th><th>合约</th><th>方向</th><th>数量</th><th>价格</th><th>币种</th></tr></thead>
         <tbody>{body}</tbody></table></div></details>'''
-        pages={k:v.replace('</header>','</header>'+block,1) for k,v in pages.items()}
-    return pages
+    page=page.replace('__ACTIVITY_PREVIEW__',block,1)
+    return dict.fromkeys(('index.html','charts.html'),page)

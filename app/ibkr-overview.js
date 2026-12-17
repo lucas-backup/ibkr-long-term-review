@@ -44,6 +44,9 @@ function renderAllocation(d){
  $('allocPrev').disabled=d===firstDay;
  $('allocNext').disabled=$('allocLatest').disabled=d===lastDay;
  $('allocWhen').textContent=d+' 日终'+(d===lastDay?' · 最新账单':h.flex===false?' · 沿用上次账单':'');
+ $('navValue').textContent=dollar(h.nav);
+ const estimated=h.flex==null&&d!==firstDay&&d!=='__SEED_END__'&&d!==lastDay;
+ $('navLabel').textContent=(estimated?'估算净值':'账户净值')+' · USD';
  const total=h.gross+Math.max(0,h.cash);
  const cash={k:'$cash',label:h.cash<0?'现金负债':'净现金',value:h.cash,color:h.cash<0?C.S:'#f0c16d'};
  const rows=[cash,...h.group.map(r=>({...r,label:r.k,value:r.abs,color:colors[r.k]}))];
@@ -64,9 +67,11 @@ function renderAllocation(d){
      '<b class="aTotal">'+dollar(r.value)+'</b><span class="aPct"><em><span style="width:'+w+'%"></span></em><b>'+(r.value<0||!total?'—':pct(w))+'</b></span></'+tag+'>')
  }
  $('allocSlices').innerHTML='<circle cx="110" cy="110" r="91" fill="none" stroke="#22303c" stroke-width="24"/>'+arcs.join('');
- $('concentration').innerHTML='图中合计 <b>'+dollar(total)+'</b>';
+ $('concentration').hidden=Math.abs(h.nav-total)<.005;
+ $('concentration').innerHTML='饼图合计 <b>'+dollar(total)+'</b>';
  $('allocTable').innerHTML='<div class="aRow"><span>资产</span><span>正股 / ETF</span><span>期权</span><span>金额</span><span>占比</span></div>'+lines.join('');
- $('allocNote').textContent='占比按证券市值绝对值加上正数净现金计算，金额为美元。'+(h.cash<0?'负现金单列为负债，不计入饼图。':'')+'点击标的查看 K 线。';
+ $('allocTable').scrollTop=0;
+ $('allocNote').textContent='净值按日终净资产显示。饼图按证券市值绝对值与正现金之和计算占比。'+(h.cash<0?'负现金单列为负债，不计入饼图。':'')+'点击标的查看 K 线。';
  allocationFocus(null)
 }
 $('allocDate').min=firstDay;$('allocDate').max=lastDay;

@@ -79,10 +79,45 @@ header p{margin-top:3px}#instrument h2{font-size:15px;color:#bed0df}
 #timeline button.paired,#info .pairLinks button.paired{background:#1b293d;border-color:#6796c7}
 #info .pairLinks{max-height:140px;overflow:auto}
 @media(max-width:680px){#instrument h2{display:none}#plot{height:405px}#legend{gap:7px;padding:8px 10px}#opt{order:5}header p{font-size:12px}#range{gap:5px}}
+#accounts{margin-bottom:12px}
+#accounts .row{gap:3px;background:#11181f;border:1px solid var(--line);padding:3px;border-radius:9px}
+#accounts button{font-weight:600;font-size:13px;letter-spacing:.25px;padding:5px 16px;border-color:transparent;background:transparent;color:var(--dim)}
+#accounts button[aria-pressed=true]{color:#a1e7d1;border-color:#345b56;background:#19352e}
+#accounts button:hover{color:#fff}
+#spotContent{padding:22px 24px}
+#spotContent p{margin-top:14px}
+#spotGrid{display:grid;grid-template-columns:minmax(232px,26%) 1fr;align-items:center;gap:26px}
+#spotRing{width:min(100%,248px);aspect-ratio:1;position:relative;margin:auto}
+#spotRing svg{width:100%;height:100%;transform:rotate(-90deg)}
+#spotRing div{position:absolute;inset:0;display:grid;align-content:center;justify-items:center}
+#spotRing b{font-size:22px;max-width:70%;overflow-wrap:anywhere;text-align:center}
+#spotTable{min-width:0}
+.spotRow{display:grid;grid-template-columns:minmax(72px,1fr) repeat(3,minmax(98px,1.5fr)) minmax(58px,.7fr);text-align:right;padding:12px 5px;gap:10px;align-items:center;overflow-wrap:anywhere;border-bottom:1px solid var(--line)}
+.spotRow:first-child{color:var(--dim);font-size:12px}
+.spotRow>:first-child{text-align:left}
+.spotRow i{display:inline-block;width:9px;height:9px;margin-right:7px;border-radius:2px}
+.spotRow small{display:none}
+.spotRow:last-child{border-bottom:0}
+@media(max-width:900px){#spotGrid{grid-template-columns:1fr;gap:12px}#spotContent{padding:14px}#spotRing{width:210px}}
+@media(max-width:590px){.spotRow{grid-template-columns:1fr 1fr auto;gap:4px 8px;font-size:13px}.spotRow:first-child{display:none}.spotRow small{display:inline;color:var(--dim);font-size:11px}.spotRow>span:nth-child(2),.spotRow>span:nth-child(3){grid-row:2;text-align:left}.spotRow>span:nth-child(3){grid-column:2/4;text-align:right}}
 </style></head>
-<body><div class="between"><small>IBKR　 /　__START__ – __END__　 ·　美东交易日</small></div>
+<body>
+<nav id="accounts" class="between" aria-label="账户切换">
+<div class="row"><button id="ibkrTab" aria-controls="ibkrView" aria-pressed="true">IBKR</button><button id="spotTab" aria-controls="spotView" aria-pressed="false">币安现货</button></div>
+<small id="period">__START__ – __END__　 ·　美东交易日</small>
+</nav>
+<main id="ibkrView">
 <header><div><h1>买卖与持仓回放</h1><p>__COUNTS__</p></div>
-<div class="row"><a class="btn" href="#allocation">持仓与现金 ↓</a><a class="btn" href="#account">账户走势 ↓</a></div></header>
+<div class="row"><a class="btn" id="toReplay" href="#instrument">交易回放 ↓</a><a class="btn" href="#account">账户走势 ↓</a></div></header>
+<section id="allocation" aria-labelledby="allocTitle">
+<div class="head between"><div class="row"><h2 id="allocTitle">持仓与现金</h2><span id="allocWhen"></span></div>
+<div class="row"><button id="allocPrev" aria-label="截面前一日">‹</button><input id="allocDate" type="date" aria-label="截面日期"><button id="allocNext" aria-label="截面后一日">›</button><button id="allocLatest">最新持仓</button></div></div>
+<div id="allocBody"><div id="allocFigure">
+<div id="allocNav" aria-live="polite"><small id="navLabel">账户净值 · USD</small><strong id="navValue"></strong></div><div id="allocRing"><svg viewBox="0 0 220 220" aria-label="证券与现金占比" role="img" id="allocSlices"></svg><div id="allocCenter"></div></div><div id="concentration"></div></div>
+<div id="allocTable"></div></div>
+<div id="allocNote"></div>
+</section>
+__ACTIVITY_PREVIEW__
 <div class="between" id="instrument"><h2>个股 K 线与买卖点</h2><div class="row"><small id="chartDate"></small><button id="showAccount">查看此刻持仓 ↓</button></div></div>
 <div class="layout"><aside id="universe"><div id="symbolTools">
 <input type="search" id="filter" aria-label="搜索标的" placeholder="搜索代码">
@@ -100,9 +135,16 @@ __OVERVIEW__
 <footer><details><summary>数据来源与标记规则</summary><p>报表覆盖 __START__至 __END__。__SEED_END__ 后采用 IBKR Flex 日报，按净资产扣除应计利息、应计股息和外部资金变化计算损益。累计损益从年初零点开始，包含已实现和未实现损益、已入账股息与利息，并扣除佣金和费用。剔除净出入金和赠股活动，期末与 IBKR 账单总损益核对，期间各日为估算值。净资产期初、期末取自 IBKR，其余按日终证券市值、已入账现金及应计股息估算，未逐日计提利息。收益率与回撤按剔除当日出入金后的链式收益估算，外币按日线或已知兑换价换算，各币种净出入金以报表美元总额核对，差额计入该币种最后一次出入金。QQQ 采用价格收益，不含分红。正式收益率以 IBKR 账单为准。缺少期权日线时，用最近报表收盘价反推隐含波动率，按标的收盘价和剩余期限用零利率、无股息的 Black–Scholes 模型估算，不代表实际成交价。休市日沿用最近估值。盘中占比采用前日估值与最近成交价。堆叠图始终按绝对市值计算，快照可切换净资产口径。周、月采用每个周期的最后一天。日线来自 Yahoo Finance 本地缓存，历史持仓估值不随手动导入变化。开平明细按同一证券或同一期权合约先进先出配对，仅用于回放，不代表券商税务批次。期初缺失的开仓、未平仓部分和换汇无配对。同日同方向的成交合并为一个标记。圆点标注所选配对的正股成交价。多笔配对默认显示第一笔，可点击图下明细切换。订单来自 IBKR 活动报表。证券按报表日期归属，时间按美东解释。盘前与盘后价格可能在常规日线范围外。期权标在正股交易日期，权利金仅显示在明细中。日期相同的记录可用左右键逐笔查看。行权交割与到期单列。外汇按美东 17 点换日，周五收盘后的零星换汇保留在周五，CNH.USD 反向换算为 USDCNH。赠股及扣税按日终入账。持仓副图仅显示合约数量，现金在持仓与现金图中单列。导入日线只在本页内存生效，支持 TradingView 日线 CSV，需含 time、open、high、low、close。个人脚本含成交信息，勿公开发布。</p></details></footer>
 <details id="credits"><summary>TradingView Lightweight Charts™ · Apache 2.0</summary><p>__TV_NOTICE__</p><pre>__TV_LICENSE__</pre></details>
 <dialog id="guide"><div class="between"><h2 id="result"></h2><button id="done">关闭</button></div><ol><li>打开 TradingView 的 <b id="tv"></b> 日线图。</li><li>右侧 Pine 编辑器 → 新建空白指标，全部替换为复制的代码。</li><li>点「添加到图表」，悬停标记查看时间、数量和价格。</li></ol><p id="share"></p><details id="manual"><summary>展开查看或手动复制脚本</summary><textarea readonly id="code"></textarea></details></dialog>
+</main>
+<main id="spotView" hidden>
+<header><div><h1>币安现货</h1><p id="spotWhen"></p></div></header>
+<section aria-labelledby="spotTitle"><div class="head"><h2 id="spotTitle">现货持仓</h2></div>
+<div id="spotContent"></div>
+</section></main>
 <div hidden id="flash"></div>
 <script>__LIGHTWEIGHT_CHARTS__</script>
 <script>
+const SPOT=null;
 const D=__PAYLOAD__, $=id=>document.getElementById(id), names=Object.keys(D.cases), fmt=(n,d=4)=>n==null?'—':n.toLocaleString('en-US',{maximumFractionDigits:d}),money=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}), C={B:'#70d9b3',S:'#ff8494',E:'#c0a6ff'}, allEvents=[...D.records,...D.gifts].sort((a,b)=>a.t.localeCompare(b.t));
 let sym='',ev=[],selected,contract='',bars={},dates=[],custom=new Set(),flashTimer;
 const unit=x=>x.k==='S'?'股':x.k==='O'?'张':x.name.slice(0,3), cost=x=>x.price?'@ '+fmt(x.price,9):'', desc=x=>x.act+' '+fmt(Math.abs(x.qty))+' '+unit(x)+' '+cost(x);
@@ -195,7 +237,7 @@ $('filter').onkeydown=e=>{if(e.key==='Enter')$('list').querySelector('button')?.
 $('timeline').onclick=e=>{let b=e.target.closest('button');if(b)choose(+b.dataset.j)};
 $('list').onclick=e=>{let b=e.target.closest('button');if(b)setSymbol(b.dataset.s)};
 $('prev').onclick=()=>choose(instant===selected?ev.indexOf(selected)-1:ev.findLastIndex(r=>r.day<=pinned));$('next').onclick=()=>choose(instant===selected?ev.indexOf(selected)+1:ev.findIndex(r=>r.day>pinned));
-document.onkeydown=e=>{if($('guide').open||e.target.matches('input,select,textarea'))return;if(e.target.closest('#account')&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();pinDate(neighbor(pinned,e.key==='ArrowLeft'?-1:1));return}if(e.key==='ArrowLeft')$('prev').click();if(e.key==='ArrowRight')$('next').click()};
+document.onkeydown=e=>{if($('ibkrView').hidden||$('guide').open||e.target.matches('input,select,textarea'))return;if(e.target.closest('#account')&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();pinDate(neighbor(pinned,e.key==='ArrowLeft'?-1:1));return}if(e.key==='ArrowLeft')$('prev').click();if(e.key==='ArrowRight')$('next').click()};
 async function copy(all){
  const code=D.pine.replace('__CASES__',all?Object.values(D.cases).join('\n'):D.cases[sym]);$('code').value=code;
  let ok=false;try{await navigator.clipboard.writeText(code);ok=true}catch{}
@@ -230,11 +272,12 @@ if(names.length){
  setSymbol(names.includes(initialHash)?initialHash:featured?.n||names[0]);
 }else{
  document.querySelector('.layout').style.display='none';$('instrument').style.display='none';
- $('tools').hidden=true;
+ $('tools').hidden=$('toReplay').hidden=true;
  $('tools').insertAdjacentHTML('beforebegin','<p>当前期间暂无成交记录，可查看日终持仓和净值。</p>');
 }
 if(!names.includes(initialHash)){
  if(!names.length)pinDate(lastDay);
  history.replaceState(null,'',location.href.split('#')[0]);if(['instrument','allocation','account'].includes(initialHash))$(initialHash).scrollIntoView()}
 else $('instrument').scrollIntoView()
+__SPOT_JS__
 </script></body></html>
