@@ -114,6 +114,26 @@ header p{margin-top:3px}#instrument h2{font-size:15px;color:#bed0df}
 #accounts button{font-weight:600;font-size:13px;letter-spacing:.25px;padding:5px 16px;border-color:transparent;background:transparent;color:var(--dim)}
 #accounts button[aria-pressed=true]{color:#a1e7d1;border-color:#345b56;background:#19352e}
 #accounts button:hover{color:#fff}
+#riskBanner{
+ position:relative;display:flex;align-items:center;justify-content:center;
+ margin:16px 0 24px;padding:clamp(30px,3.2vw,64px) 0;
+ border:1px solid #965c27;border-radius:12px;overflow:hidden;
+ background:radial-gradient(ellipse at 50% 115%,#ff931428,transparent 70%),linear-gradient(105deg,#352414,#191612 35%,#191612 65%,#352414);
+ color:#fff3db;font:900 clamp(32px,5.6vw,110px)/1.18 "PingFang SC","Microsoft YaHei",sans-serif;
+ letter-spacing:.045em;text-shadow:0 3px 10px #0006;-webkit-text-stroke:.018em currentColor
+}
+#riskBanner::before,#riskBanner::after{
+ content:"";position:absolute;inset:0 auto 0 0;width:14%;pointer-events:none;
+ background:repeating-linear-gradient(115deg,#ffa528a6 0 .16em,transparent .16em .34em);
+ mask-image:linear-gradient(90deg,#000,transparent)
+}
+#riskBanner::after{left:auto;right:0;transform:scaleX(-1)}
+#riskBanner span{white-space:nowrap}
+#riskBanner span:last-child{color:#ffb340;margin-right:-.5em}
+@media(max-width:600px){
+ #riskBanner{flex-direction:column;font-size:11.5vw;gap:.12em;padding:22px 0;margin:12px 0 18px}
+ #riskBanner span{margin-right:-.5em}
+}
 #spotContent{padding:22px 24px}
 #spotContent p{margin-top:14px}
 #spotGrid{display:grid;grid-template-columns:minmax(232px,26%) 1fr;align-items:center;gap:26px}
@@ -140,6 +160,7 @@ header p{margin-top:3px}#instrument h2{font-size:15px;color:#bed0df}
 <div class="row"><button id="ibkrTab" aria-controls="ibkrView" aria-pressed="true">IBKR</button><button id="spotTab" aria-controls="spotView" aria-pressed="false">币安</button></div>
 <small id="period">__START__ – __END__　 ·　美东交易日</small>
 </nav>
+<div id="riskBanner" role="note"><span>控制风险，</span><span>控制情绪！</span></div>
 <main id="ibkrView">
 <header><div><h1>买卖与持仓回放</h1><p>__COUNTS__</p></div>
 <div class="row"><a class="btn" id="toReplay" href="#instrument">交易回放 ↓</a><a class="btn" href="#account">账户走势 ↓</a></div></header>
