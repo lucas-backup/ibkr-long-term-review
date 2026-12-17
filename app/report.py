@@ -89,6 +89,21 @@ def advance(state,stmt):
     daily[day]=dict(rows=rows,flow=flow,nav=nav,cash=cash,funding=item['funding'],ret=(ret-1)*100,dd=(ret/high-1)*100,session=market.session(item['day']),flex=True,pnl=total)
     return True
 
+def cnh_bars(first,end):
+    # This endpoint wraps a string in JSONP. Only decode the quoted data, never execute it.
+    raw=get('https://vip.stock.finance.sina.com.cn/forex/api/jsonp.php/var%20data=/NewForexService.getDayKLine',
+            dict(symbol='fx_susdcnh'),timeout=10)
+    payload=json.JSONDecoder().raw_decode(raw.decode('ascii').split('var data=(',1)[1])[0]
+    updates={}
+    for row in payload.split('|'):
+        day,o,lo,hi,c=row.rstrip(',').split(',')
+        if not first<=day<=end:continue
+        dt.date.fromisoformat(day)
+        values=list(map(float,[o,hi,lo,c]))
+        if all(math.isfinite(v) and v>0 for v in values) and max(values)==values[1] and min(values)==values[2]:
+            updates[day]=values
+    return updates
+
 def quotes(state, *, replay_symbols=False, through=None):
     """Legacy opt-in uses the seed list only. Replay mode requests public symbols."""
     from concurrent.futures import ThreadPoolExecutor
@@ -101,6 +116,16 @@ def quotes(state, *, replay_symbols=False, through=None):
     def fetch(s):
         if max(data['bars'].get(s,{}),default='')==end:
             return False
+        if replay_symbols and s=='USDCNH' and s in fx:
+            try:
+                updates=cnh_bars(first,end)
+                if updates:
+                    data['bars'][s]=updates
+                    data.setdefault('barSources',{})[s]='sina'
+                    return False
+            except Exception:
+                pass
+            if data.get('barSources',{}).get(s)=='sina':return True
         if s in fx:
             sym={'USDJPY':'JPY=X','USDHKD':'HKD=X'}.get(s,s+'=X')
         else:

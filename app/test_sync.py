@@ -138,6 +138,7 @@ def check(browser=False):
                 tab.evaluate("setSymbol('TEST')")
                 assert tab.evaluate("lastDay==='2027-01-05' && ev.length===1 && D.daily[lastDay].nav===1102")
                 assert tab.evaluate("D.daily[lastDay].funding===null && !!document.querySelector('[data-cash=net]')")
+                tab.locator('#allocPrev').click()
                 tab.locator('#allocLatest').click()
                 assert tab.locator('#allocDate').input_value()=='2027-01-05'
                 assert '102.00' in tab.locator('#allocTable [data-s=TEST]').inner_text()

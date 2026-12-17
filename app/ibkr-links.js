@@ -8,7 +8,8 @@ function linkInfo(r){
  const links=linked(r);
  const jumps=links.map(p=>{
    const mate=opposite(p,r);
-   return '<button data-mate="'+mate.i+'" title="'+mate.t+' '+desc(mate)+'">'+(p.a===r?'→ ':'← ')+dayText(mate.day)+' '+mate.t.slice(11,16)+' <b class="'+mate.side+'">'+mate.act+'</b> '+fmt(p.qty)+unit(r)+' '+cost(mate)+'</button>'
+   const days=(Date.parse(p.b.day)-Date.parse(p.a.day))/86400000;
+   return '<button data-mate="'+mate.i+'" title="'+mate.t+' '+desc(mate)+'">'+(p.a===r?'→ ':'← ')+dayText(mate.day)+' '+mate.t.slice(11,16)+' <b class="'+mate.side+'">'+mate.act+'</b> '+fmt(p.qty)+unit(r)+' '+cost(mate)+' · '+(days?days+' 天':'日内')+'</button>'
  });
  if(r.prior)jumps.push('<small>期初仓位 '+fmt(r.prior)+unit(r)+' · 无开仓记录</small>');
  if(r.unclosed)jumps.push('<small>期末未平 '+fmt(r.unclosed)+unit(r)+'</small>');
@@ -21,7 +22,7 @@ $('info').addEventListener('click',e=>{
 });
 // A fill stays on its real price. Badges sit outside the wick and share a hit target per side.
 function tradeMarkers(H){
- const current=instant===selected?selected:null,mode=$('lines').value;
+ const current=instant===selected?selected:null;
  const point=new Map(dots.map(d=>[d.r,d]));
  const groups=new Map();
  for(const {r,y} of dots){
@@ -32,34 +33,11 @@ function tradeMarkers(H){
    const wick=bar?py(bar[buy?2:1]):y;
    g.y=buy?Math.max(g.y,y,wick):Math.min(g.y,y,wick);
  }
- const mate=current&&activePair&&mode!=='off'?opposite(activePair,current):null;
- const visible=mode==='all'?pairs:mate?[activePair]:[];
- const edges=visible.filter(p=>point.has(p.a)&&point.has(p.b));
- let paths='',pins='';
- const drawn=new Set();
- for(const pair of edges.sort((a,b)=>Number(a===activePair)-Number(b===activePair))){
-   const a=point.get(pair.a),b=point.get(pair.b),focused=pair===activePair&&mate;
-   const option=pair.a.k==='O',color=option?'#c3a6ff':'#9dc8ff';
-   // Option prices cannot be plotted against the stock scale. Use a duration strip instead.
-   const y1=option?19:a.y,y2=option?19:b.y;
-   const key=[a.x,b.x,Math.round(y1),Math.round(y2)].join('/');
-   if(!focused&&drawn.has(key))continue;
-   drawn.add(key);
-   const d=a.x===b.x
-     ? 'M'+a.x+' '+y1+' c24 -16 24 '+(y2-y1+16)+' 0 '+(y2-y1)
-     : 'M'+a.x+' '+y1+' L'+b.x+' '+y2;
-   paths+='<path class="tradeLink'+(focused?' highlighted':'')+'" data-open="'+pair.a.i+'" data-close="'+pair.b.i+'" d="'+d+'" fill="none" stroke="'+color+'" stroke-linecap="round" stroke-dasharray="'+(option?'3 4':'5 4')+'" stroke-width="'+(focused?1.8:1.1)+'" opacity="'+(focused?1:.32)+'"/>';
-   if(!focused)continue;
-   for(const [dot,y] of [[a,y1],[b,y2]]){
-     const fill=C[dot.r.side];
-     pins+='<circle cx="'+dot.x+'" cy="'+y+'" r="5" fill="'+fill+'" stroke="#0a1119" stroke-width="2"/>';
-   }
-   const days=Math.round((Date.parse(pair.b.day)-Date.parse(pair.a.day))/86400000);
-   const label=(option?'期权 · ':'')+(days?days+' 天':'日内')+'  /  '+fmt(pair.qty)+unit(pair.a);
-   const width=label.length*7+24,mid=Math.max(12+width/2,Math.min(plot.clientWidth-72-width/2,(a.x+b.x)/2));
-   const y=H+20;
-   paths+='<path d="M'+a.x+' '+(y-5)+' v5 H'+b.x+' v-5" stroke="'+color+'" opacity=".68" fill="none"/>';
-   pins+='<g class="duration" transform="translate('+mid+' '+y+')"><rect x="'+(-width/2)+'" y="-11" width="'+width+'" height="22" rx="6" fill="#1d3043"/><text fill="'+color+'" font-size="11" text-anchor="middle" y="4">'+label+'</text></g>';
+ const mate=current&&activePair?opposite(activePair,current):null;
+ let pins='';
+ for(const r of [current,mate]){
+   const dot=point.get(r);
+   if(dot&&r.k!=='O')pins+='<circle cx="'+dot.x+'" cy="'+dot.y+'" r="5" fill="'+C[r.side]+'" stroke="#0a1119" stroke-width="2"/>';
  }
  markersBySide=[...groups.values()];
  for(const g of markersBySide){
@@ -90,6 +68,5 @@ function tradeMarkers(H){
  }
  for(const b of $('timeline').children)b.classList.toggle('paired',ev[+b.dataset.j]===mate);
  for(const b of $('info').querySelectorAll('[data-mate]'))b.classList.toggle('paired',+b.dataset.mate===mate?.i);
- return paths+pins
+ return pins
 }
-$('lines').onchange=()=>draw();

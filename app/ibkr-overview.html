@@ -75,6 +75,9 @@ body.expanded{overflow:hidden}
 #allocCenter small,#concentration{font-size:12px;color:#9eb3c5}
 #concentration b{font-size:14px;color:#e3edf6;margin-left:6px}
 #allocTable{min-width:0}
+#allocTable [data-key="$cash"] :is(.aTotal,.aPct b,span:first-child){color:var(--asset)}
+#allocCenter b{max-width:70%;overflow-wrap:anywhere}
+@media(max-width:570px){#allocTable [data-key="$cash"] .aPart{display:none}}
 #allocTable .aRow{display:grid;grid-template-columns:minmax(85px,1fr) repeat(3,minmax(100px,1.2fr)) minmax(145px,1.8fr);align-items:center;gap:clamp(8px,1.3vw,24px);width:100%;padding:12px 10px;text-align:right;font-size:14px;line-height:1.45;background:transparent;border:0;border-radius:0;border-bottom:1px solid #23313b}
 #allocTable .aRow:first-child{font-size:12px;color:#9eb2c4;padding-top:5px;padding-bottom:10px}
 #allocTable .aRow:last-child{border:0}
@@ -109,9 +112,9 @@ body.expanded{overflow:hidden}
 <div id="miniList"></div><div class="between" style="margin:10px 0 0"><span class="dim" id="count"></span><button id="detailsBtn">展开明细 ↓</button></div></div></div>
 <footer id="note"></footer></section>
 <section id="allocation" aria-labelledby="allocTitle">
-<div class="head between"><div class="row"><h2 id="allocTitle">证券占比 · 持仓截面</h2><span id="allocWhen"></span></div>
+<div class="head between"><div class="row"><h2 id="allocTitle">持仓与现金</h2><span id="allocWhen"></span></div>
 <div class="row"><button id="allocPrev" aria-label="截面前一日">‹</button><input id="allocDate" type="date" aria-label="截面日期"><button id="allocNext" aria-label="截面后一日">›</button><button id="allocLatest">最新持仓</button></div></div>
-<div id="allocBody"><div id="allocFigure"><div id="allocRing"><svg viewBox="0 0 220 220" aria-label="各标的证券市值占比" role="img" id="allocSlices"></svg><div id="allocCenter"></div></div><div id="concentration"></div></div>
+<div id="allocBody"><div id="allocFigure"><div id="allocRing"><svg viewBox="0 0 220 220" aria-label="证券与现金占比" role="img" id="allocSlices"></svg><div id="allocCenter"></div></div><div id="concentration"></div></div>
 <div id="allocTable"></div></div>
 <div id="allocNote"></div>
 </section>

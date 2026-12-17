@@ -22,53 +22,63 @@ function intraday(x){
  const a=Object.values(rows);return {rows:a,group:aggregate(a),gross:gross(a)}
 }
 function weight(h,r,net){return net?r.net/h.nav*100:r.abs/(h.gross||1)*100}
-let shownAllocation=null;
-function allocationFocus(symbol){
+// Keep this snapshot independent of the replay cursor. Only dated statements carry cash.
+let allocDay=lastDay,shownAllocation;
+function allocationFocus(key){
  const a=shownAllocation;
- if(!a)return;
- const row=a.group.find(g=>g.k===symbol);
- for(const arc of $('allocSlices').querySelectorAll('[data-s]')){
-   arc.style.opacity=(!row||arc.dataset.s===symbol)?1:.32;
-   arc.setAttribute('stroke-width',arc.dataset.s===symbol?30:24)
+ const row=a.rows.find(r=>r.k===key);
+ for(const arc of $('allocSlices').querySelectorAll('[data-key]')){
+   arc.style.opacity=(!row||arc.dataset.key===key)?1:.32;
+   arc.setAttribute('stroke-width',arc.dataset.key===key?30:24)
  }
- for(const b of $('allocTable').querySelectorAll('[data-s]'))b.classList.toggle('active',b.dataset.s===symbol);
- $('allocCenter').innerHTML=row?'<small>'+row.k+'</small><b>'+pct(weight(a,row,false))+'</b><small>'+dollar(row.abs)+'</small>':
-   '<small>证券总市值 · 绝对值</small><b>'+dollar(a.gross)+'</b><small>'+a.group.length+' 个标的 · '+a.rows.length+' 项持仓</small>'
+ for(const b of $('allocTable').querySelectorAll('[data-key]'))b.classList.toggle('active',b.dataset.key===key);
+ const target=row||a.cash;
+ $('allocCenter').innerHTML='<small>'+target.label+'</small><b>'+dollar(target.value)+'</b><small>'+
+   (target.value<0?'负余额，不计入扇区':a.total?'占比 '+pct(target.pct):'暂无资产')+'</small>'
 }
-function renderAllocation(d,x,a,estimated){
- shownAllocation=a;
+function renderAllocation(d){
+ const h=D.daily[d];
+ if(!h){$('allocDate').value=allocDay;return}
+ allocDay=d;
  $('allocDate').value=d;
- $('allocPrev').disabled=d===firstDay;$('allocNext').disabled=d===lastDay;
- $('allocLatest').disabled=d===lastDay&&!x;
- $('allocWhen').textContent=(preview?'预览 · ':'')+(x?x.t+' 成交后':d+' 日终')+(estimated||x?' · 估算':'');
- const rows=a.group,arcs=[],lines=[];
+ $('allocPrev').disabled=d===firstDay;
+ $('allocNext').disabled=$('allocLatest').disabled=d===lastDay;
+ $('allocWhen').textContent=d+' 日终'+(d===lastDay?' · 最新账单':h.flex===false?' · 沿用上次账单':'');
+ const total=h.gross+Math.max(0,h.cash);
+ const cash={k:'$cash',label:h.cash<0?'现金负债':'净现金',value:h.cash,color:h.cash<0?C.S:'#f0c16d'};
+ const rows=[cash,...h.group.map(r=>({...r,label:r.k,value:r.abs,color:colors[r.k]}))];
+ shownAllocation={total,cash,rows};
+ const arcs=[],lines=[];
  let offset=0;
- const n=Math.min(2,rows.length);
  const amount=v=>v?money(v):'<span class="dim">—</span>';
  for(const r of rows){
    const direction=r.short?'<small class="aDir">'+(r.long?'多空':'空')+'</small>':'';
-   const w=weight(a,r,false),color=colors[r.k]||'#8fb9df',gap=rows.length>1?Math.min(.45,w*.12):0;
-   if(w>0)arcs.push('<circle data-s="'+r.k+'" cx="110" cy="110" r="91" pathLength="100" fill="none" stroke="'+color+'" stroke-width="24" stroke-dasharray="'+(w-gap)+' 100" stroke-dashoffset="-'+(offset+gap/2)+'"/>');
+   const w=r.pct=total?Math.max(0,r.value)/total*100:0;
+   const gap=w<100?Math.min(.45,w*.12):0;
+   const attr='data-key="'+r.k+'"'+(r===cash?'':' data-s="'+r.k+'"');
+   if(w>0)arcs.push('<circle '+attr+' cx="110" cy="110" r="91" pathLength="100" fill="none" stroke="'+r.color+'" stroke-width="24" stroke-dasharray="'+(w-gap)+' 100" stroke-dashoffset="-'+(offset+gap/2)+'"/>');
    offset+=w;
-   lines.push('<button class="aRow" data-s="'+r.k+'" style="--asset:'+color+'" title="查看 '+r.k+' 的 K 线与交易"><span><i></i>'+r.k+direction+'</span>'+
+   const tag=r===cash?'div':'button';
+   lines.push('<'+tag+' class="aRow" '+attr+' style="--asset:'+r.color+'"><span><i></i>'+r.label+direction+'</span>'+
      '<span class="aPart"><span class="mLabel">正股</span>'+amount(r.stockValue)+'</span><span class="aPart"><span class="mLabel">期权</span>'+amount(r.optionValue)+'</span>'+
-     '<b class="aTotal">'+dollar(r.abs)+'</b><span class="aPct"><em><span style="width:'+w+'%"></span></em><b>'+pct(w)+'</b></span></button>')
+     '<b class="aTotal">'+dollar(r.value)+'</b><span class="aPct"><em><span style="width:'+w+'%"></span></em><b>'+(r.value<0||!total?'—':pct(w))+'</b></span></'+tag+'>')
  }
  $('allocSlices').innerHTML='<circle cx="110" cy="110" r="91" fill="none" stroke="#22303c" stroke-width="24"/>'+arcs.join('');
- $('concentration').innerHTML=a.gross?(n===1?'最大持仓':'前两大持仓')+'合计 <b>'+pct(rows.slice(0,n).reduce((v,r)=>v+weight(a,r,false),0))+'</b>':'暂无可计算的市值';
- $('allocTable').innerHTML=lines.length?'<div class="aRow"><span>标的</span><span>正股 / ETF</span><span>期权</span><span>合计市值</span><span>证券占比</span></div>'+lines.join(''):'<p>该时点未持有证券。</p>';
- $('allocNote').textContent='按标的合并正股与期权，按各项市值的绝对值计算，不含现金。金额单位为美元。'+(x?'成交后按前日估值与当日最近成交价估算。':'')+'点击标的查看 K 线。';
+ $('concentration').innerHTML='图中合计 <b>'+dollar(total)+'</b>';
+ $('allocTable').innerHTML='<div class="aRow"><span>资产</span><span>正股 / ETF</span><span>期权</span><span>金额</span><span>占比</span></div>'+lines.join('');
+ $('allocNote').textContent='占比按证券市值绝对值加上正数净现金计算，金额为美元。'+(h.cash<0?'负现金单列为负债，不计入饼图。':'')+'点击标的查看 K 线。';
  allocationFocus(null)
 }
 $('allocDate').min=firstDay;$('allocDate').max=lastDay;
-$('allocPrev').onclick=()=>pinDate(days[days.indexOf(pinned)-1]);
-$('allocNext').onclick=()=>pinDate(days[days.indexOf(pinned)+1]);
-$('allocDate').onchange=()=>pinDate($('allocDate').value);
-$('allocLatest').onclick=()=>pinDate(lastDay);
+$('allocPrev').onclick=()=>renderAllocation(days[days.indexOf(allocDay)-1]);
+$('allocNext').onclick=()=>renderAllocation(days[days.indexOf(allocDay)+1]);
+$('allocDate').onchange=()=>renderAllocation($('allocDate').value);
+$('allocLatest').onclick=()=>renderAllocation(lastDay);
 for(const el of [$('allocTable'),$('allocSlices')]){
- el.onpointerover=el.onfocusin=e=>allocationFocus(e.target.closest('[data-s]')?.dataset.s);
+ el.onpointerover=el.onfocusin=e=>allocationFocus(e.target.closest('[data-key]')?.dataset.key);
  el.onpointerleave=el.onfocusout=()=>allocationFocus(null)
 }
+renderAllocation(lastDay);
 function snapshot(t,x){
  const d=t.slice(0,10);if(!D.daily[d])return;
  pinned=d;instant=x||null;cursorDay=d;preview=false;show(d,instant);$('chartDate').textContent=x?x.t+' 成交后':d+' 日终'
@@ -76,7 +86,7 @@ function snapshot(t,x){
 function show(d,x=null){
  const h=D.daily[d],a=x?intraday(x):h,net=navBasis&&!x,den=net?a.nav:a.gross,ref=D.daily[baseline],atEnd=d===firstDay||d==='__SEED_END__'||h.flex;
  const isEstimate=h.rows.some(r=>r[4]==='期权估算'||(r[4]==='沿用前值'&&r[0].includes(' ')));
- renderAllocation(d,x,a,isEstimate);
+
  $('date').value=d;$('asof').textContent=x?x.t+' 成交后':d+' 日终';$('miniDate').textContent=x?dayText(d)+' '+x.t.slice(11):dayText(d)+' 日终';
  $('basis').disabled=!!x;$('basis').value=net?'nav':'gross';
  $('history').setAttribute('aria-valuetext',d);$('history').setAttribute('aria-valuenow',days.indexOf(d));$('history').setAttribute('aria-valuemax',days.length-1);
@@ -283,7 +293,8 @@ $('detailsBtn').onclick=()=>expand($('positions').hidden);$('hideDetail').onclic
 $('showAccount').onclick=()=>{expand(true);$('account').scrollIntoView()};
 $('allocTable').onclick=$('allocSlices').onclick=$('miniList').onclick=$('holdings').onclick=e=>{const b=e.target.closest('[data-s]');if(!b)return;
  if(!names.includes(b.dataset.s)){notify('该标的在报表中没有成交记录');return}
- const d=pinned,at=instant,s=b.dataset.s;const r=D.records.filter(x=>x.sym===s&&x.t.slice(0,10)<=d).at(-1);
+ const allocation=!!b.closest('#allocation');
+ const d=allocation?allocDay:pinned,at=allocation?null:instant,s=b.dataset.s;const r=D.records.filter(x=>x.sym===s&&x.t.slice(0,10)<=d).at(-1);
  $('filter').value='';$('scope').value='all';setSymbol(s,r?.i);snapshot(at?.t||d+' 23:59:59',at);followDay(d);$('instrument').scrollIntoView()
 };
 new ResizeObserver(drawHistory).observe(hist);

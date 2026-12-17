@@ -34,7 +34,7 @@ input{cursor:text}section,aside,dialog{background:var(--panel);border:1px solid 
 #plot{position:relative;margin:0 8px;min-height:410px;height:clamp(420px,51vh,670px);cursor:crosshair;touch-action:pan-y}
 #plot svg{display:block;width:100%;height:100%;overflow:visible}
 #tip{display:none;position:absolute;pointer-events:none;z-index:2;white-space:nowrap;background:#17232fee;box-shadow:0 6px 25px #0004;border:1px solid #40556a;padding:10px 14px;border-radius:8px;font-size:12px}
-#legend select{font-size:13px;padding:4px 7px;margin-left:auto}
+
 #tip{max-height:88%;overflow:hidden;max-width:98%}
 #tip b{font-size:13px}
 #timeline button.paired{border-color:#846e40;background:#282721}
@@ -78,7 +78,7 @@ header p{margin-top:3px}#instrument h2{font-size:15px;color:#bed0df}
 </style></head>
 <body><div class="between"><small>IBKR　 /　__START__ – __END__　 ·　美东交易日</small></div>
 <header><div><h1>买卖与持仓回放</h1><p>__COUNTS__</p></div>
-<div class="row"><a class="btn" href="#allocation">持仓截面 ↓</a><a class="btn" href="#account">账户走势 ↓</a></div></header>
+<div class="row"><a class="btn" href="#allocation">持仓与现金 ↓</a><a class="btn" href="#account">账户走势 ↓</a></div></header>
 <div class="between" id="instrument"><h2>个股 K 线与买卖点</h2><div class="row"><small id="chartDate"></small><button id="showAccount">查看此刻持仓 ↓</button></div></div>
 <div class="layout"><aside id="universe"><div id="symbolTools">
 <input type="search" id="filter" aria-label="搜索标的" placeholder="搜索代码">
@@ -87,12 +87,12 @@ header p{margin-top:3px}#instrument h2{font-size:15px;color:#bed0df}
 <div class="between"><small id="found" aria-live="polite"></small><small title="IBKR 报表期内按市值计算的损益，合并正股与期权">期间损益 · USD</small></div></div><div id="list"></div></aside>
 <section><div class="head"><div class="between"><div class="row"><b id="name"></b><small id="caption"></small></div><div class="row" id="range"><button id="tradeRange" class="on">交易区间</button><button id="annual">全部日期</button><button id="zoomIn" aria-label="放大">＋</button><button id="zoomOut" aria-label="缩小">−</button></div></div><div id="parts"></div>
 <div class="between" style="margin-top:8px"><small id="source"></small><select id="asset" aria-label="选择合约"></select></div></div>
-<div id="legend" class="row"><span class="B"><b class="key">B</b>买入</span><span class="S"><b class="key">S</b>卖出</span><span class="E" id="eventsKey">◆ 交割 / 到期</span><span class="dim" id="opt"></span><select id="lines" aria-label="开平仓连线"><option value="all">开平连线 · 全部</option><option value="selected" selected>仅连当前配对</option><option value="off">隐藏连线</option></select></div>
+<div id="legend" class="row"><span class="B"><b class="key">B</b>买入</span><span class="S"><b class="key">S</b>卖出</span><span class="E" id="eventsKey">◆ 交割 / 到期</span><span class="dim" id="opt"></span></div>
 <div id="plot"><svg id="svg" role="img" aria-label="交易日 K 线与持仓变化"></svg><div id="tip"></div></div><div id="info"></div><div id="hint"></div></section>
 <aside><div class="head between"><h2>交易时间线</h2><div class="row"><button id="prev" aria-label="上一笔">‹</button><button id="next" aria-label="下一笔">›</button></div></div><div id="timeline"></div></aside></div>
 __OVERVIEW__
 <details id="tools"><summary>更多工具 · TradingView 脚本及自定义日线</summary><div class="actions"><label class="btn" for="csv">导入日线 CSV</label><input type="file" accept=".csv" id="csv" hidden><button id="one">复制当前标的</button><button id="all" class="main">复制全年 TradingView 脚本</button></div></details>
-<footer><details><summary>数据来源与标记规则</summary><p>报表覆盖 __START__至 __END__。__SEED_END__ 后采用 IBKR Flex 日报，按净资产扣除应计利息、应计股息和外部资金变化计算损益。累计损益从年初零点开始，包含已实现和未实现损益、已入账股息与利息，并扣除佣金和费用。剔除净出入金和赠股活动，期末与 IBKR 账单总损益核对，期间各日为估算值。净资产期初、期末取自 IBKR，其余按日终证券市值、已入账现金及应计股息估算，未逐日计提利息。收益率与回撤按剔除当日出入金后的链式收益估算，外币按日线或已知兑换价换算，各币种净出入金以报表美元总额核对，差额计入该币种最后一次出入金。QQQ 采用价格收益，不含分红。正式收益率以 IBKR 账单为准。缺少期权日线时，用最近报表收盘价反推隐含波动率，按标的收盘价和剩余期限用零利率、无股息的 Black–Scholes 模型估算，不代表实际成交价。休市日沿用最近估值。盘中占比采用前日估值与最近成交价。堆叠图始终按绝对市值计算，快照可切换净资产口径。周、月采用每个周期的最后一天。日线来自 Yahoo Finance 本地缓存，历史持仓估值不随手动导入变化。开平连线按同一证券或同一期权合约先进先出配对，仅用于回放，不代表券商税务批次。期初缺失的开仓、未平仓部分和换汇不连线。同日同方向的成交合并为一个标记。圆点标注所选配对的正股成交价。多笔配对默认显示第一笔，可点击图下明细切换。期权虚线只表示持仓时间，不表示权利金走势。订单来自 IBKR 活动报表。证券按报表日期归属，时间按美东解释。盘前与盘后价格可能在常规日线范围外。期权标在正股交易日期，权利金仅显示在明细中。日期相同的记录可用左右键逐笔查看。行权交割与到期单列。外汇按美东 17 点换日，周五收盘后的零星换汇保留在周五，CNH.USD 反向换算为 USDCNH。赠股及扣税按日终入账。持仓不含现金。导入日线只在本页内存生效，支持 TradingView 日线 CSV，需含 time、open、high、low、close。个人脚本含成交信息，勿公开发布。</p></details></footer>
+<footer><details><summary>数据来源与标记规则</summary><p>报表覆盖 __START__至 __END__。__SEED_END__ 后采用 IBKR Flex 日报，按净资产扣除应计利息、应计股息和外部资金变化计算损益。累计损益从年初零点开始，包含已实现和未实现损益、已入账股息与利息，并扣除佣金和费用。剔除净出入金和赠股活动，期末与 IBKR 账单总损益核对，期间各日为估算值。净资产期初、期末取自 IBKR，其余按日终证券市值、已入账现金及应计股息估算，未逐日计提利息。收益率与回撤按剔除当日出入金后的链式收益估算，外币按日线或已知兑换价换算，各币种净出入金以报表美元总额核对，差额计入该币种最后一次出入金。QQQ 采用价格收益，不含分红。正式收益率以 IBKR 账单为准。缺少期权日线时，用最近报表收盘价反推隐含波动率，按标的收盘价和剩余期限用零利率、无股息的 Black–Scholes 模型估算，不代表实际成交价。休市日沿用最近估值。盘中占比采用前日估值与最近成交价。堆叠图始终按绝对市值计算，快照可切换净资产口径。周、月采用每个周期的最后一天。日线来自 Yahoo Finance 本地缓存，历史持仓估值不随手动导入变化。开平明细按同一证券或同一期权合约先进先出配对，仅用于回放，不代表券商税务批次。期初缺失的开仓、未平仓部分和换汇无配对。同日同方向的成交合并为一个标记。圆点标注所选配对的正股成交价。多笔配对默认显示第一笔，可点击图下明细切换。订单来自 IBKR 活动报表。证券按报表日期归属，时间按美东解释。盘前与盘后价格可能在常规日线范围外。期权标在正股交易日期，权利金仅显示在明细中。日期相同的记录可用左右键逐笔查看。行权交割与到期单列。外汇按美东 17 点换日，周五收盘后的零星换汇保留在周五，CNH.USD 反向换算为 USDCNH。赠股及扣税按日终入账。持仓不含现金。导入日线只在本页内存生效，支持 TradingView 日线 CSV，需含 time、open、high、low、close。个人脚本含成交信息，勿公开发布。</p></details></footer>
 <dialog id="guide"><div class="between"><h2 id="result"></h2><button id="done">关闭</button></div><ol><li>打开 TradingView 的 <b id="tv"></b> 日线图。</li><li>右侧 Pine 编辑器 → 新建空白指标，全部替换为复制的代码。</li><li>点「添加到图表」，悬停标记查看时间、数量和价格。</li></ol><p id="share"></p><details id="manual"><summary>展开查看或手动复制脚本</summary><textarea readonly id="code"></textarea></details></dialog>
 <div hidden id="flash"></div><script>
 const D=__PAYLOAD__, $=id=>document.getElementById(id), names=Object.keys(D.cases), fmt=(n,d=4)=>n==null?'—':n.toLocaleString('en-US',{maximumFractionDigits:d}),money=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}), C={B:'#70d9b3',S:'#ff8494',E:'#c0a6ff'}, allEvents=[...D.records,...D.gifts].sort((a,b)=>a.t.localeCompare(b.t));
@@ -139,6 +139,7 @@ function setSymbol(s,id){
    .map(([k,v])=>'<span>'+k+' <b class="'+tone(v)+'">'+signed(v)+'</b></span>')
    .concat(stat.stock&&stat.opt?[]:['<span>'+stat.kind+'</span>'],stat.counts.map(([key,v,k])=>'<span>'+k+' <b class="'+key+'">'+v+'</b></span>')).join('');
  history.replaceState(null,'','#'+sym);refresh(id);
+ if(id==null){pinDate(lastDay);range('trade')}
  const box=$('list'),item=box.querySelector('.on');
  if(item){
    const b=box.getBoundingClientRect(),r=item.getBoundingClientRect();
@@ -150,12 +151,11 @@ function refresh(id){
  ev=D.records.filter(x=>x.sym===sym&&(!contract||x.name===contract));
  bars=D.bars[sym]||{};
  dates=Array.from(new Set([...Object.keys(bars),...ev.map(x=>x.day)])).filter(d=>d>=firstDay).sort();
- $('source').textContent=Object.keys(bars).length?(custom.has(sym)?'已导入日线':'Yahoo Finance · 日 K')+' 至 '+Object.keys(bars).sort().at(-1)+'　'+ev.filter(x=>bars[x.day]).length+'/'+ev.length+' 笔匹配':'暂无日线 · 可在页底导入日线 CSV';
+ $('source').textContent=Object.keys(bars).length?(custom.has(sym)?'已导入日线':D.barSources?.[sym]==='sina'?'新浪财经 · 日 K':'Yahoo Finance · 日 K')+' 至 '+Object.keys(bars).sort().at(-1)+'　'+ev.filter(x=>bars[x.day]).length+'/'+ev.length+' 笔匹配':'暂无日线 · 可在页底导入日线 CSV';
  $('eventsKey').hidden=!ev.some(x=>x.side==='E');
  $('opt').textContent=ev.some(x=>x.k==='O')?'期权标在正股日线上':'';
  $('hint').textContent=(Object.keys(bars).length?'点击日线查看持仓，滚轮缩放。':'当前仅显示换汇记录。')+' 左右键切换记录。';
- $('lines').disabled=ev[0].k==='F';
- if(!$('lines').disabled)$('hint').textContent='点击 B / S 查看配对或切换同日成交，点击配对跳到另一端。滚轮缩放，同合约按先进先出配对。';
+ if(ev[0].k!=='F')$('hint').textContent='点击 B / S 查看配对或切换同日成交，点击配对跳到另一端。滚轮缩放，同合约按先进先出配对。';
  $('timeline').innerHTML=ev.map((x,j)=>'<button class="'+x.side+'" data-j="'+j+'"><div class="between"><small>'+x.t+'</small><b class="action">'+(x.k==='O'?'':x.side==='B'?'买 · ':x.side==='S'?'卖 · ':'')+x.act+'</b></div><div class="white">'+x.name+'　'+fmt(Math.abs(x.qty))+' '+unit(x)+' '+cost(x)+'</div>'+(x.k==='F'?'':'<small>持仓　'+fmt(x.prev)+' → '+fmt(x.post)+'</small>')+'</button>').join('');
  range('trade');
  const j=ev.findIndex(x=>x.i===id);
@@ -253,7 +253,7 @@ function zoom(inward,anchor=(lo+hi)/2){
 plot.onwheel=e=>{e.preventDefault();zoom(e.deltaY<0,dates.indexOf(hit(e).p.d))};
 $('zoomIn').onclick=()=>zoom(true);$('zoomOut').onclick=()=>zoom(false);
 $('annual').onclick=()=>range('year');$('tradeRange').onclick=()=>range('trade');
-$('asset').onchange=()=>{contract=$('asset').value;refresh()};
+$('asset').onchange=()=>{contract=$('asset').value;refresh();pinDate(lastDay);range('trade')};
 function updateList(){list();$('list').scrollTo(0,0)}
 $('filter').oninput=updateList;
 $('scope').onchange=$('orderBy').onchange=updateList;
@@ -299,8 +299,7 @@ if(names.length){
  $('tools').insertAdjacentHTML('beforebegin','<p>当前期间暂无成交记录，可查看日终持仓和净值。</p>');
 }
 if(!names.includes(initialHash)){
- pinDate(lastDay);
- if(names.length)range('trade');
+ if(!names.length)pinDate(lastDay);
  history.replaceState(null,'',location.href.split('#')[0]);if(['instrument','allocation','account'].includes(initialHash))$(initialHash).scrollIntoView()}
 else $('instrument').scrollIntoView()
 </script></body></html>

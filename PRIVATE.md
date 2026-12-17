@@ -24,3 +24,5 @@ backfill 在美东已到期交易日向前取 365 个日历日，逐工作日拉
 start 在回填通过后启动定时更新，首页 http://127.0.0.1:8792/ 直接进入买卖与持仓回放，旧地址 /charts.html 指向同一内容。若端口被预览占用，可先用 REVIEW_PORT=18793 sh run-private.sh start 测试新实例，确认后再切换。旧服务可通过 sh run-private.sh stop 停止新实例后复原。仅回传状态、起止日期和脱敏错误，不外发私密账单或账户信息。
 
 在私有 flex.json 中设置 `"quotes": "replay"` 后重新创建 updater 可启用 Yahoo Finance 日 K。服务器仅用公开标的代码（含汇率、期权对应正股和基准 QQQ）请求固定 2 年日线，不发送账户、持仓数量或成交明细。Yahoo 可以看到请求的代码及服务器 IP。关闭时设置 `"quotes": false`，保留已缓存行情。正式账单未到时每 15 分钟重试，行情不会改变 IBKR 对账余额。
+
+离岸人民币 USDCNH 的 Yahoo 历史数据不足时，replay 模式使用新浪财经公开的 USD/CNH 日线。该请求只包含固定的汇率代码。
