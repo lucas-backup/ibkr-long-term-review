@@ -1,0 +1,20 @@
+#!/bin/sh
+# Run from a checkout of the project. SSH selects a dedicated, restricted identity.
+set -eu
+cd "$(dirname "$0")/.."
+case "${1:-deploy}" in
+    status) exec ssh -T tradereport-mini status ;;
+    deploy)
+        test "$(git branch --show-current)" = main && test -z "$(git status --porcelain)" || {
+            echo 'Use a clean main checkout.' >&2
+            exit 1
+        }
+        rev=$(git rev-parse --verify HEAD)
+        test "$(git ls-remote --exit-code origin refs/heads/main | cut -f1)" = "$rev" || {
+            echo 'Local HEAD does not match origin/main.' >&2
+            exit 1
+        }
+        exec ssh -T tradereport-mini "deploy $rev"
+        ;;
+    *) echo 'Usage: ops/deploy [status|deploy]' >&2; exit 2 ;;
+esac

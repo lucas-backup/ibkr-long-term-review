@@ -26,3 +26,18 @@ start 在回填通过后启动定时更新，首页 http://127.0.0.1:8792/ 直�
 在私有 flex.json 中设置 `"quotes": "replay"` 后重新创建 updater 可启用 Yahoo Finance 日 K。服务器仅用公开标的代码（含汇率、期权对应正股和基准 QQQ）请求固定 2 年日线，不发送账户、持仓数量或成交明细。Yahoo 可以看到请求的代码及服务器 IP。关闭时设置 `"quotes": false`，保留已缓存行情。正式账单未到时每 15 分钟重试，行情不会改变 IBKR 对账余额。
 
 离岸人民币 USDCNH 的 Yahoo 历史数据不足时，replay 模式使用新浪财经公开的 USD/CNH 日线。该请求只包含固定的汇率代码。
+
+## 通过 SSH 发布已有的 Docker 实例
+
+在已配置专用 SSH 别名 `tradereport-mini` 的电脑上，从项目根目录运行以下命令。
+
+- `./ops/deploy status` 查看服务器版本、健康状态、账单日与行情覆盖数。
+- `./ops/deploy` 手动发布已推送到 GitHub 的 main。工作区须干净，客户端和服务器都会验证提交号。推送本身不触发部署。
+
+此入口适用于已经以只读目录挂载 app、另行保存账单且使用 detached HEAD 发布目录的 Mac。服务器须将审核过的 `ops/ssh_deploy.py` 单独安装在仓库外，仅允许专用公钥使用固定命令。命令参数依次为发布目录、宿主机上的 reports 目录和目标 updater 容器名。公钥配置示例（将占位符替换为本机绝对路径、容器名和公钥）如下。
+
+```text
+restrict,command="/usr/bin/python3 -I -B /path/to/ssh_deploy.py /path/to/release /path/to/reports updater-name" ssh-ed25519 PUBLIC_KEY
+```
+
+服务器在无网络的临时容器里测试目标提交，保留最近一次部署前的私有 state 快照，快进代码并重启原 updater。等待新页面发布并执行健康检查。Compose、网关和 loopback 服务的变更需单独发布。更改仓库中的 SSH 脚本不会替换仓库外的固定命令。撤销部署权限时仅移除这条专用公钥记录。
