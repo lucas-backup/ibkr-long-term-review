@@ -335,9 +335,23 @@ class DailyTests(unittest.TestCase):
             tab.set_default_timeout(2500)
             tab.goto((self.root/'site/current/index.html').as_uri())
             self.assertEqual(tab.locator('h1').inner_text(),'买卖与持仓回放')
-            self.assertEqual(tab.locator('#svg .candle').count(),3)
-            self.assertEqual(tab.locator('.tradeMarker').count(),2)
-            tab.locator('#timeline button').first.click()
+            tab.wait_for_function("replayChart.markers.length===2")
+            self.assertGreater(tab.locator('#tvChart canvas').count(),0)
+            self.assertEqual(tab.evaluate("replayChart.candles.data().map(b=>b.close)"),[101,104,106])
+            self.assertEqual(tab.evaluate("replayChart.holding.data().map(b=>b.value)"),[1,0])
+            self.assertEqual(tab.evaluate("replayChart.holding.data().at(-1).time"),str(DUE))
+            self.assertEqual(tab.evaluate("replayChart.chart.panes().length"),2)
+            self.assertTrue(tab.evaluate("pinned===lastDay && !instant"))
+            x,y=tab.evaluate('''()=>{
+              const rect=$('tvChart').getBoundingClientRect();
+              const buy=replayChart.markers.find(g=>g.side==='B');
+              return [rect.x+buy.x,rect.y+buy.y]
+            }''')
+            tab.mouse.move(x,y)
+            tab.locator('#tip').wait_for(state='visible')
+            self.assertIn('+$4.00',tab.locator('#tip').text_content())
+            tab.mouse.click(x,y)
+            self.assertEqual(tab.locator('#timeline .active').get_attribute('data-j'),'0')
             self.assertEqual(tab.locator('.tradeLink,#lines').count(),0)
             self.assertIn('1 天',tab.locator('[data-mate]').text_content())
             self.assertEqual(tab.locator('#allocDate').input_value(),str(DUE))
@@ -360,7 +374,28 @@ class DailyTests(unittest.TestCase):
             tab.set_viewport_size(dict(width=390,height=844))
             tab.locator('#annual').click()
             self.assertFalse(tab.evaluate("document.documentElement.scrollWidth>innerWidth"))
-            self.assertNotIn('NaN',tab.locator('#svg').inner_html())
+            tab.wait_for_function("replayChart.chart.paneSize().width<390")
+            self.assertEqual(tab.evaluate("replayChart.markers.length"),2)
+            self.assertTrue(tab.evaluate("replayChart.markers.every(g=>isFinite(g.x)&&isFinite(g.y))"))
+            tab.evaluate("D.bars.TEST={};setSymbol('TEST')")
+            tab.wait_for_function("replayChart.markers.length===2")
+            self.assertIn('暂无日线',tab.locator('#source').text_content())
+            self.assertEqual(tab.evaluate("replayChart.candles.data()"),[])
+            # Rapid taps on a grouped badge must advance to the second execution.
+            tab.evaluate('''()=>{
+              D.records.splice(1,0,{...D.records[0],i:2,t:'2026-12-14 11:01:00'});
+              setSymbol('TEST');
+            }''')
+            tab.locator('#plot').scroll_into_view_if_needed()
+            tab.wait_for_function("replayChart.markers.some(g=>g.rows.length===2)")
+            x,y=tab.evaluate('''()=>{
+              const rect=$('tvChart').getBoundingClientRect();
+              const buy=replayChart.markers.find(g=>g.side==='B');
+              return [rect.x+buy.x,rect.y+buy.y]
+            }''')
+            tab.mouse.dblclick(x,y)
+            self.assertEqual(tab.evaluate("instant.i"),2)
+            self.assertEqual(tab.locator('#allocDate').input_value(),str(DUE))
             self.assertEqual(errors,[])
             browser.close()
 

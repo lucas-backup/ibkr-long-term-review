@@ -173,6 +173,11 @@ def render(state,status):
     data['pine']=template('ibkr-overlay.pine')
     if data['bars'].get('QQQ') and max(data['bars'].get('QQQ',{}),default='')<end:
         status+=' · QQQ 基准日线截至 '+max(data['bars'].get('QQQ',{}),default='—')
+    vendor='vendor/lightweight-charts/'
+    chart=chart.replace('__LIGHTWEIGHT_CHARTS__',template(vendor+'lightweight-charts.standalone.production.js'))
+    chart=chart.replace('__TV_NOTICE__',template(vendor+'NOTICE').strip())
+    chart=chart.replace('__TV_LICENSE__',template(vendor+'LICENSE'))
+    chart=chart.replace('__REPLAY_CHART__',template('ibkr-replay.js'))
     for k,v in dict(OVERVIEW=template('ibkr-overview.html'),OVERVIEW_JS=template('ibkr-overview.js'),TRADE_LINKS=template('ibkr-links.js'),END=end,COUNTS=counts+'　·　'+status,PAYLOAD=dump(data)).items():
         chart=chart.replace('__'+k+'__',v)
     first=next(iter(daily))

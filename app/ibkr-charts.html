@@ -32,7 +32,14 @@ input{cursor:text}section,aside,dialog{background:var(--panel);border:1px solid 
 #list button.on{color:#91e0c8}
 #name{font-size:23px}.B{color:var(--green)}.S{color:var(--red)}.E{color:var(--purple)}
 #plot{position:relative;margin:0 8px;min-height:410px;height:clamp(420px,51vh,670px);cursor:crosshair;touch-action:pan-y}
-#plot svg{display:block;width:100%;height:100%;overflow:visible}
+#tvChart{position:absolute;inset:0;isolation:isolate}
+#quoteRead{display:flex;flex-wrap:wrap;gap:3px 11px;font-size:12px;padding:7px 16px;color:var(--dim);min-height:33px}
+#quoteRead b{font-weight:500}
+#positionRead{position:absolute;left:8px;pointer-events:none;color:#9ecaf1;font-size:12px;background:#11181fda;padding:1px 4px;border-radius:3px}
+#credits{font-size:11px;color:var(--dim);margin-top:12px}
+#credits pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#credits summary{font-size:11px}
+#tip .dim{white-space:normal;font-size:12px}
 #tip{display:none;position:absolute;pointer-events:none;z-index:2;white-space:nowrap;background:#17232fee;box-shadow:0 6px 25px #0004;border:1px solid #40556a;padding:10px 14px;border-radius:8px;font-size:12px}
 
 #tip{max-height:88%;overflow:hidden;max-width:98%}
@@ -45,7 +52,6 @@ input{cursor:text}section,aside,dialog{background:var(--panel);border:1px solid 
 #info .pairLinks button{padding:5px 8px;background:#192934;border-color:#415564}
 #info .pairLinks button:hover{border-color:#ffe09b}
 #info .pairLinks b{font-size:13px}
-#plot .tradeMarker{cursor:pointer}#plot .tradeMarker:hover path{stroke:#fff}
 #info .pairLinks button.paired{border-color:#aa8d56;background:#282721}
 #tip div{margin-top:4px}#legend{font-size:12px;padding:10px 17px;gap:16px}
 #hint{font-size:12px;padding:9px 16px;color:#94acbf;border-top:1px solid var(--line)}
@@ -56,8 +62,8 @@ input{cursor:text}section,aside,dialog{background:var(--panel);border:1px solid 
 #info{padding:13px 16px;border-top:1px solid var(--line);min-height:85px;background:#131e27}
 #info b{font-size:16px}#info p{margin-top:6px}select{max-width:100%}
 #positions{margin-top:15px;padding:18px}#positions h2{font-weight:600}
-#date{padding:5px;color-scheme:dark}table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap;margin-top:10px}
-th,td{padding:9px 13px;border-bottom:1px solid var(--line)}th{text-align:right;color:var(--dim);font-weight:400;font-size:13px}td:first-child,th:first-child{text-align:left}tbody tr{cursor:pointer}tbody tr:hover{background:#192936}#positions p{margin-top:10px}#positions .bar{height:5px;background:#253341;border-radius:3px;width:100%;min-width:80px}#positions .bar div{height:100%;border-radius:3px;background:var(--green)}
+#date{padding:5px;color-scheme:dark}#positions table{border-collapse:collapse;width:100%;text-align:right;white-space:nowrap;margin-top:10px}
+#positions th,#positions td{padding:9px 13px;border-bottom:1px solid var(--line)}#positions th{text-align:right;color:var(--dim);font-weight:400;font-size:13px}#positions td:first-child,#positions th:first-child{text-align:left}#positions tbody tr{cursor:pointer}#positions tbody tr:hover{background:#192936}#positions p{margin-top:10px}#positions .bar{height:5px;background:#253341;border-radius:3px;width:100%;min-width:80px}#positions .bar div{height:100%;border-radius:3px;background:var(--green)}
 #range button{padding:4px 9px;font-size:13px}dialog{width:min(580px,94%);color:inherit;padding:20px}dialog::backdrop{background:#0009}dialog p{margin:12px 0}dialog ol{padding-left:20px;line-height:2.1}textarea{display:block;width:100%;height:110px;background:#0b1016;color:#afc2d4;font-size:12px;border:1px solid var(--line);border-radius:6px}
 #flash{background:#254c41;padding:8px 16px;border-radius:7px;position:fixed;bottom:22px;left:50%;transform:translateX(-50%);z-index:8;color:white}summary{cursor:pointer}footer{padding:15px 1px}
 @media(max-width:1240px){.layout{grid-template-columns:minmax(0,1fr) 280px}#universe{grid-column:1/-1;flex-direction:row;align-items:center}#symbolTools{padding:10px;flex:0 0 234px;border:0;border-right:1px solid var(--line)}#list{display:flex;overflow-x:auto;height:auto;padding:6px;gap:5px;scroll-snap-type:x proximity}#list button{flex:0 0 224px;border-color:var(--line);scroll-snap-align:start}}
@@ -70,8 +76,6 @@ header p{margin-top:3px}#instrument h2{font-size:15px;color:#bed0df}
 #legend{gap:12px;padding-bottom:3px}
 #legend .key{display:inline-grid;place-items:center;font:bold 10px/16px Verdana;width:16px;border-radius:5px;margin-right:4px;color:#08121a}
 .B .key{background:var(--green)}.S .key{background:var(--red)}
-#plot .tradeMarker:hover rect{stroke:white}
-#plot text{font-family:"SF Mono",Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
 #timeline button.paired,#info .pairLinks button.paired{background:#1b293d;border-color:#6796c7}
 #info .pairLinks{max-height:140px;overflow:auto}
 @media(max-width:680px){#instrument h2{display:none}#plot{height:405px}#legend{gap:7px;padding:8px 10px}#opt{order:5}header p{font-size:12px}#range{gap:5px}}
@@ -88,15 +92,19 @@ header p{margin-top:3px}#instrument h2{font-size:15px;color:#bed0df}
 <section><div class="head"><div class="between"><div class="row"><b id="name"></b><small id="caption"></small></div><div class="row" id="range"><button id="tradeRange" class="on">交易区间</button><button id="annual">全部日期</button><button id="zoomIn" aria-label="放大">＋</button><button id="zoomOut" aria-label="缩小">−</button></div></div><div id="parts"></div>
 <div class="between" style="margin-top:8px"><small id="source"></small><select id="asset" aria-label="选择合约"></select></div></div>
 <div id="legend" class="row"><span class="B"><b class="key">B</b>买入</span><span class="S"><b class="key">S</b>卖出</span><span class="E" id="eventsKey">◆ 交割 / 到期</span><span class="dim" id="opt"></span></div>
-<div id="plot"><svg id="svg" role="img" aria-label="交易日 K 线与持仓变化"></svg><div id="tip"></div></div><div id="info"></div><div id="hint"></div></section>
+<div id="quoteRead"></div>
+<div id="plot"><div id="tvChart" role="group" aria-label="TradingView 日 K 线与日终持仓"></div><div id="positionRead"></div><div id="tip"></div></div><div id="info"></div><div id="hint"></div></section>
 <aside><div class="head between"><h2>交易时间线</h2><div class="row"><button id="prev" aria-label="上一笔">‹</button><button id="next" aria-label="下一笔">›</button></div></div><div id="timeline"></div></aside></div>
 __OVERVIEW__
 <details id="tools"><summary>更多工具 · TradingView 脚本及自定义日线</summary><div class="actions"><label class="btn" for="csv">导入日线 CSV</label><input type="file" accept=".csv" id="csv" hidden><button id="one">复制当前标的</button><button id="all" class="main">复制全年 TradingView 脚本</button></div></details>
-<footer><details><summary>数据来源与标记规则</summary><p>报表覆盖 __START__至 __END__。__SEED_END__ 后采用 IBKR Flex 日报，按净资产扣除应计利息、应计股息和外部资金变化计算损益。累计损益从年初零点开始，包含已实现和未实现损益、已入账股息与利息，并扣除佣金和费用。剔除净出入金和赠股活动，期末与 IBKR 账单总损益核对，期间各日为估算值。净资产期初、期末取自 IBKR，其余按日终证券市值、已入账现金及应计股息估算，未逐日计提利息。收益率与回撤按剔除当日出入金后的链式收益估算，外币按日线或已知兑换价换算，各币种净出入金以报表美元总额核对，差额计入该币种最后一次出入金。QQQ 采用价格收益，不含分红。正式收益率以 IBKR 账单为准。缺少期权日线时，用最近报表收盘价反推隐含波动率，按标的收盘价和剩余期限用零利率、无股息的 Black–Scholes 模型估算，不代表实际成交价。休市日沿用最近估值。盘中占比采用前日估值与最近成交价。堆叠图始终按绝对市值计算，快照可切换净资产口径。周、月采用每个周期的最后一天。日线来自 Yahoo Finance 本地缓存，历史持仓估值不随手动导入变化。开平明细按同一证券或同一期权合约先进先出配对，仅用于回放，不代表券商税务批次。期初缺失的开仓、未平仓部分和换汇无配对。同日同方向的成交合并为一个标记。圆点标注所选配对的正股成交价。多笔配对默认显示第一笔，可点击图下明细切换。订单来自 IBKR 活动报表。证券按报表日期归属，时间按美东解释。盘前与盘后价格可能在常规日线范围外。期权标在正股交易日期，权利金仅显示在明细中。日期相同的记录可用左右键逐笔查看。行权交割与到期单列。外汇按美东 17 点换日，周五收盘后的零星换汇保留在周五，CNH.USD 反向换算为 USDCNH。赠股及扣税按日终入账。持仓不含现金。导入日线只在本页内存生效，支持 TradingView 日线 CSV，需含 time、open、high、low、close。个人脚本含成交信息，勿公开发布。</p></details></footer>
+<footer><details><summary>数据来源与标记规则</summary><p>报表覆盖 __START__至 __END__。__SEED_END__ 后采用 IBKR Flex 日报，按净资产扣除应计利息、应计股息和外部资金变化计算损益。累计损益从年初零点开始，包含已实现和未实现损益、已入账股息与利息，并扣除佣金和费用。剔除净出入金和赠股活动，期末与 IBKR 账单总损益核对，期间各日为估算值。净资产期初、期末取自 IBKR，其余按日终证券市值、已入账现金及应计股息估算，未逐日计提利息。收益率与回撤按剔除当日出入金后的链式收益估算，外币按日线或已知兑换价换算，各币种净出入金以报表美元总额核对，差额计入该币种最后一次出入金。QQQ 采用价格收益，不含分红。正式收益率以 IBKR 账单为准。缺少期权日线时，用最近报表收盘价反推隐含波动率，按标的收盘价和剩余期限用零利率、无股息的 Black–Scholes 模型估算，不代表实际成交价。休市日沿用最近估值。盘中占比采用前日估值与最近成交价。堆叠图始终按绝对市值计算，快照可切换净资产口径。周、月采用每个周期的最后一天。日线来自 Yahoo Finance 本地缓存，历史持仓估值不随手动导入变化。开平明细按同一证券或同一期权合约先进先出配对，仅用于回放，不代表券商税务批次。期初缺失的开仓、未平仓部分和换汇无配对。同日同方向的成交合并为一个标记。圆点标注所选配对的正股成交价。多笔配对默认显示第一笔，可点击图下明细切换。订单来自 IBKR 活动报表。证券按报表日期归属，时间按美东解释。盘前与盘后价格可能在常规日线范围外。期权标在正股交易日期，权利金仅显示在明细中。日期相同的记录可用左右键逐笔查看。行权交割与到期单列。外汇按美东 17 点换日，周五收盘后的零星换汇保留在周五，CNH.USD 反向换算为 USDCNH。赠股及扣税按日终入账。持仓副图仅显示合约数量，现金在持仓与现金图中单列。导入日线只在本页内存生效，支持 TradingView 日线 CSV，需含 time、open、high、low、close。个人脚本含成交信息，勿公开发布。</p></details></footer>
+<details id="credits"><summary>TradingView Lightweight Charts™ · Apache 2.0</summary><p>__TV_NOTICE__</p><pre>__TV_LICENSE__</pre></details>
 <dialog id="guide"><div class="between"><h2 id="result"></h2><button id="done">关闭</button></div><ol><li>打开 TradingView 的 <b id="tv"></b> 日线图。</li><li>右侧 Pine 编辑器 → 新建空白指标，全部替换为复制的代码。</li><li>点「添加到图表」，悬停标记查看时间、数量和价格。</li></ol><p id="share"></p><details id="manual"><summary>展开查看或手动复制脚本</summary><textarea readonly id="code"></textarea></details></dialog>
-<div hidden id="flash"></div><script>
+<div hidden id="flash"></div>
+<script>__LIGHTWEIGHT_CHARTS__</script>
+<script>
 const D=__PAYLOAD__, $=id=>document.getElementById(id), names=Object.keys(D.cases), fmt=(n,d=4)=>n==null?'—':n.toLocaleString('en-US',{maximumFractionDigits:d}),money=n=>n.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}), C={B:'#70d9b3',S:'#ff8494',E:'#c0a6ff'}, allEvents=[...D.records,...D.gifts].sort((a,b)=>a.t.localeCompare(b.t));
-let sym='',ev=[],selected,contract='',bars={},dates=[],lo=0,hi=0,mode='trade',pos=[],custom=new Set(),dots=[],px,py,flashTimer;
+let sym='',ev=[],selected,contract='',bars={},dates=[],custom=new Set(),flashTimer;
 const unit=x=>x.k==='S'?'股':x.k==='O'?'张':x.name.slice(0,3), cost=x=>x.price?'@ '+fmt(x.price,9):'', desc=x=>x.act+' '+fmt(Math.abs(x.qty))+' '+unit(x)+' '+cost(x);
 function notify(msg){$('flash').textContent=msg;$('flash').hidden=false;clearTimeout(flashTimer);flashTimer=setTimeout(()=>$('flash').hidden=true,4300)}
 function describeSymbol(n){
@@ -139,7 +147,7 @@ function setSymbol(s,id){
    .map(([k,v])=>'<span>'+k+' <b class="'+tone(v)+'">'+signed(v)+'</b></span>')
    .concat(stat.stock&&stat.opt?[]:['<span>'+stat.kind+'</span>'],stat.counts.map(([key,v,k])=>'<span>'+k+' <b class="'+key+'">'+v+'</b></span>')).join('');
  history.replaceState(null,'','#'+sym);refresh(id);
- if(id==null){pinDate(lastDay);range('trade')}
+ if(id==null){pinDate(lastDay);replayChart.range('trade')}
  const box=$('list'),item=box.querySelector('.on');
  if(item){
    const b=box.getBoundingClientRect(),r=item.getBoundingClientRect();
@@ -155,105 +163,31 @@ function refresh(id){
  $('eventsKey').hidden=!ev.some(x=>x.side==='E');
  $('opt').textContent=ev.some(x=>x.k==='O')?'期权标在正股日线上':'';
  $('hint').textContent=(Object.keys(bars).length?'点击日线查看持仓，滚轮缩放。':'当前仅显示换汇记录。')+' 左右键切换记录。';
- if(ev[0].k!=='F')$('hint').textContent='点击 B / S 查看配对或切换同日成交，点击配对跳到另一端。滚轮缩放，同合约按先进先出配对。';
+ if(ev[0].k!=='F')$('hint').textContent='点击 B / S 逐笔切换，点击日线查看持仓。配对盈亏按同合约先进先出估算，未扣税费。';
  $('timeline').innerHTML=ev.map((x,j)=>'<button class="'+x.side+'" data-j="'+j+'"><div class="between"><small>'+x.t+'</small><b class="action">'+(x.k==='O'?'':x.side==='B'?'买 · ':x.side==='S'?'卖 · ':'')+x.act+'</b></div><div class="white">'+x.name+'　'+fmt(Math.abs(x.qty))+' '+unit(x)+' '+cost(x)+'</div>'+(x.k==='F'?'':'<small>持仓　'+fmt(x.prev)+' → '+fmt(x.post)+'</small>')+'</button>').join('');
- range('trade');
+ replayChart.load();
+ replayChart.range('trade');
  const j=ev.findIndex(x=>x.i===id);
  choose(j>=0?j:ev.length-1);
 }
-function range(m){mode=m;lo=0;hi=dates.length-1;if(m==='trade'){lo=Math.max(0,dates.indexOf(ev[0].day)-12);if(!ev.some(r=>r.unclosed))hi=Math.min(hi,dates.indexOf(ev.at(-1).day)+12)}draw()}
 function choose(j,from=null){
  if(j<0||j>=ev.length)return;selected=ev[j];
  const links=linked(selected);
  activePair=links.find(p=>opposite(p,selected)===from)||links[0]||null;
- const n=dates.indexOf(selected.day);if(n<lo||n>hi){let r=hi-lo;lo=Math.max(0,Math.min(n-Math.floor(r/2),dates.length-1-r));hi=lo+r}
  $('prev').disabled=!j;$('next').disabled=j===ev.length-1;
  for(const b of $('timeline').children)b.classList.toggle('active',+b.dataset.j===j);
  const b=$('timeline').children[j],tl=$('timeline');tl.scrollTop=b.getBoundingClientRect().top-tl.getBoundingClientRect().top+tl.scrollTop-tl.clientHeight/2+b.offsetHeight/2;
  const x=selected;$('info').innerHTML='<div class="between"><b class="'+x.side+'">'+desc(x)+'</b><small>'+x.t+'　·　'+(j+1)+' / '+ev.length+'</small></div><p>'+x.name+(x.k==='F'?(x.name==='CNH.USD'?'　图中已按 USDCNH 反向换算':''):'　·　持仓 '+fmt(x.prev)+' → '+fmt(x.post)+' '+unit(x))+(x.k==='O'?(x.option==='Put'?'　·　看跌期权':'　·　看涨期权'):'')+'</p>';
  $('info').insertAdjacentHTML('beforeend',linkInfo(x));
- snapshot(x.t,x);draw()
+ snapshot(x.t,x);replayChart.follow(x.day)
 }
-const svg=$('svg'),plot=$('plot');
 __TRADE_LINKS__
-function draw(){
- if(!ev.length)return;
- $('tradeRange').classList.toggle('on',mode==='trade');$('annual').classList.toggle('on',mode==='year');
- const w=plot.clientWidth,h=plot.clientHeight,L=12,R=w-71,H=h-145,db=dates.slice(lo,hi+1),dx=(R-L)/db.length;
- const visible=ev.filter(x=>db.includes(x.day)),quotes=db.flatMap(d=>bars[d]||[]),regular=visible.filter(x=>x.k!=='O'),noQuotes=!quotes.length;
- const lane=visible.some(x=>x.k==='O'&&!bars[x.day])&&!!(quotes.length||regular.length),T=lane?106:40;
- const values=quotes.concat(regular.map(x=>x.plot));
- const max=Math.max(...values,values.length?-Infinity:1),min=Math.min(...values,values.length?Infinity:0);
- const span=max-min||Math.max(max*.03,.01),low=min-.1*span,high=max+.1*span;
- px=d=>L+dx*(db.indexOf(d)+.5);py=v=>T+(H-T)*(high-v)/(high-low);
- const line=(a,b,c,d,color='#25323d',dash='')=>'<line x1="'+a+'" y1="'+b+'" x2="'+c+'" y2="'+d+'" stroke="'+color+'" stroke-dasharray="'+dash+'"/>';
- const text=(x,y,s,c='#90a4b5',anchor='middle',size=11)=>'<text x="'+x+'" y="'+y+'" fill="'+c+'" font-size="'+size+'" text-anchor="'+anchor+'">'+s+'</text>';
- let g='',markers='',axis=!!quotes.length||regular.length;
- for(let i=0;i<=5;i++){let v=low+i*(high-low)/5;g+=line(L,py(v),R,py(v),'#25313b','3 4');if(axis)g+=text(R+7,py(v)+4,v.toFixed(sym.startsWith('USD')?4:2),'#92a6b7','start')}
- const crossDay=instant?.sym===sym?instant.day:dates.findLast(t=>t<=pinned);if(crossDay&&db.includes(crossDay))g+=line(px(crossDay),5,px(crossDay),h-26,'#607a8e','3 5');
- if(lane)g+=line(L,62,R,62)+text(R+7,36,'期权','#c0a6ff','start',12);
- if(noQuotes)g+=text(L+4,lane?82:14,axis?'实际成交价 · 离散点':'期权事件 · 无正股日线','#93aabc','start',12);
- dots=[];
- const cw=Math.max(1,Math.min(15,dx*.7));
- let lastLabel=-60;
- for(const d of db){
-   const x=px(d),b=bars[d],items=visible.filter(r=>r.day===d);
-   if(x-lastLabel>61&&x>21){g+=text(x,h-7,dayText(d));lastLabel=x}
-   if(b){const [o,a,l,c]=b,color=c>=o?'#40bfa5':'#ef7181';g+=line(x,py(a),x,py(l),color)+'<rect class="candle" x="'+(x-cw/2)+'" width="'+cw+'" y="'+Math.min(py(o),py(c))+'" height="'+Math.max(1,Math.abs(py(o)-py(c)))+'" fill="'+color+'"/>'}
-   for(const r of items){
-      const dir=r.side==='B'?1:-1;
-      const my=r.k==='O'?(b?py(dir===1?b[2]:b[1]):lane?32+dir*12:(T+H)/2+dir*28):py(r.plot);
-      dots.push({x,y:my,r});
-   }
- }
- markers=tradeMarkers(H);
- let leg=contract||sym;
- if(!contract&&selected?.sym===sym&&selected.k==='O')leg=selected.name;
- const movement=allEvents.filter(r=>r.name===leg),fx=ev[0].k==='F';
- let q=D.initial[leg]||0,ix=0;const daily=db.filter(d=>d<=lastDay).map(d=>{while(ix<movement.length&&movement[ix].t.slice(0,10)<=d)q=movement[ix++].post;return q});
- g+=line(L,H+39,R,H+39);
- if(!fx&&daily.length){
-   let top=Math.max(...daily,0),bottom=Math.min(...daily,0),qy=q=>h-29-45*(q-bottom)/(top-bottom||1),path='';
-   daily.forEach((v,j)=>{path+=(j?' H':'M')+px(db[j])+(j?' V':' ')+qy(v)});
-   g+=text(L+4,H+58,leg+'　日终持仓'+(db.includes(crossDay)?'　'+fmt(daily[db.indexOf(crossDay)]):''),'#a0b6ca','start',12)+line(L,qy(0),R,qy(0),'#405360','2 3')+'<path d="'+path+'" fill="none" stroke="#78acdc" stroke-width="1.65"/>'+text(R+7,qy(top)+4,fmt(top),'#94aeca','start');
-   if(bottom!==top)g+=text(R+7,qy(bottom)+4,fmt(bottom),'#94aeca','start')
- }else g+=text(L+4,H+68,fx?'按报价方向标记，悬停查看原始换汇记录。':'等待 IBKR 持仓账单','#94aeca','start');
- svg.innerHTML=g+markers+'<line id="cross" stroke="#aabbca" stroke-dasharray="3 5" opacity="0" y1="0" y2="'+(h-22)+'"/>';
- pos=db.map(d=>({d,x:px(d)}));$('tip').style.display='none';
-}
-function hit(e){
- let r=plot.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top;
- const p=pos.reduce((a,b)=>Math.abs(b.x-x)<Math.abs(a.x-x)?b:a);
- const label=markersBySide.map(g=>({...g,dist:Math.hypot(g.x-x,g.y-y)})).sort((a,b)=>a.dist-b.dist)[0];
- if(label&&label.dist<11)return {p,x,y,near:label.rows[(label.rows.indexOf(instant)+1)%label.rows.length],label};
- const closest=dots.map(o=>({...o,dist:Math.hypot(o.x-x,o.y-y)})).sort((a,b)=>a.dist-b.dist)[0];
- return {p,x,y,near:closest&&closest.dist<12?closest.r:null}
-}
-plot.onpointermove=e=>{
- const {p,x,y,near,label}=hit(e),day=near?.day||p.d,b=bars[day],tip=$('tip');
- const group=label?.rows||ev.filter(x=>x.day===day);
- const rows=group.length>6?[...new Set([near,...group])].filter(Boolean).slice(0,5):group;
- const cs=$('cross');cs.setAttribute('x1',px(day));cs.setAttribute('x2',px(day));cs.setAttribute('opacity',.7);
- tip.innerHTML='<b>'+day+'</b>'+(day>lastDay?' · 仅行情':'')+(b?'<div>开 '+fmt(b[0])+'　高 '+fmt(b[1])+'<br>低 '+fmt(b[2])+'　收 '+fmt(b[3])+'</div>':'')+rows.map(r=>'<div class="'+r.side+'">'+(near===r?'› ':'')+r.t.slice(11)+'　'+desc(r)+(r.k==='O'?'<br>'+r.name:'')+'</div>').join('');
- if(rows.length<group.length)tip.innerHTML+='<small>另有 '+(group.length-rows.length)+' 条 · 点击逐笔切换</small>';
- tip.style.display='block';tip.style.left=Math.max(0,x+tip.offsetWidth+18>plot.clientWidth?x-tip.offsetWidth-12:x+12)+'px';tip.style.top=Math.max(0,Math.min(y,plot.clientHeight-tip.offsetHeight))+'px'
-}
-plot.onpointerleave=()=>{$('tip').style.display='none';$('cross').setAttribute('opacity',0)};
-plot.onclick=e=>{
- const {p,near}=hit(e),group=ev.filter(x=>x.day===p.d);
- if(near||group.length){choose(ev.indexOf(near||group[(group.indexOf(instant)+1)%group.length]));return}
- if(p.d>lastDay){notify('该日仅有行情，IBKR 账单尚未同步');return}if(p.d<firstDay)return;
- pinDate(p.d);
- const cs=$('cross');cs.setAttribute('opacity',1);cs.setAttribute('x1',p.x);cs.setAttribute('x2',p.x)
-};
-function zoom(inward,anchor=(lo+hi)/2){
- let n=hi-lo+1,k=Math.min(dates.length,Math.max(Math.min(4,dates.length),Math.round(n*(inward?.68:1.48))));
- lo=Math.max(0,Math.min(dates.length-k,Math.round(anchor-(anchor-lo)*k/n)));hi=lo+k-1;mode='zoom';draw()
-}
-plot.onwheel=e=>{e.preventDefault();zoom(e.deltaY<0,dates.indexOf(hit(e).p.d))};
-$('zoomIn').onclick=()=>zoom(true);$('zoomOut').onclick=()=>zoom(false);
-$('annual').onclick=()=>range('year');$('tradeRange').onclick=()=>range('trade');
-$('asset').onchange=()=>{contract=$('asset').value;refresh();pinDate(lastDay);range('trade')};
+__REPLAY_CHART__
+const replayChart=names.length?createReplayChart():null;
+$('zoomIn').onclick=()=>replayChart.zoom(true);
+$('zoomOut').onclick=()=>replayChart.zoom(false);
+$('annual').onclick=()=>replayChart.range('year');$('tradeRange').onclick=()=>replayChart.range('trade');
+$('asset').onchange=()=>{contract=$('asset').value;refresh();pinDate(lastDay);replayChart.range('trade')};
 function updateList(){list();$('list').scrollTo(0,0)}
 $('filter').oninput=updateList;
 $('scope').onchange=$('orderBy').onchange=updateList;
@@ -279,6 +213,7 @@ $('csv').onchange=async e=>{
  for(const l of raw){let a=l.split(','),ts=a[ti]?.trim();if(!ts)continue;
  let day=/^\d{10,13}$/.test(ts)?new Date(+ts*(ts.length===10?1000:1)).toISOString().slice(0,10):ts.slice(0,10);
  if(!/^\d{4}-\d\d-\d\d$/.test(day)||day<firstDay||day>lastDay)continue;
+ if(new Date(day).toISOString().slice(0,10)!==day)throw Error('无效交易日期');
  const b=idx.map(i=>parseFloat(a[i]));if(!b.every(v=>isFinite(v)&&v>0)||Math.min(...b)!==b[2]||Math.max(...b)!==b[1])throw Error('发现无效 OHLC 数据');
  if(data[day])throw Error('同一天有多条数据，请选择日线 CSV');data[day]=b}
  if(!Object.keys(data).length)throw Error('未找到报表期间日线');
@@ -292,7 +227,7 @@ const initialHash=location.hash.slice(1);
 if(names.length){
  const featured=symbolStats.filter(s=>s.stock&&Object.keys(D.bars[s.n]||{}).length).sort((a,b)=>b.last-a.last)[0];
  $('orderBy').value='recent';
- setSymbol(names.includes(initialHash)?initialHash:featured?.n||names[0]);new ResizeObserver(draw).observe(plot);
+ setSymbol(names.includes(initialHash)?initialHash:featured?.n||names[0]);
 }else{
  document.querySelector('.layout').style.display='none';$('instrument').style.display='none';
  $('tools').hidden=true;

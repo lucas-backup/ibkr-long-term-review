@@ -278,10 +278,7 @@ function followDay(d){
    const b=$('timeline').children[Math.max(ix,0)],tl=$('timeline');
    if(b)tl.scrollTop=b.getBoundingClientRect().top-tl.getBoundingClientRect().top+tl.scrollTop-tl.clientHeight/2+b.offsetHeight/2;
  }
- const n=dates.findLastIndex(t=>t<=d);
- if(n<0||!bars[dates[n]]){draw();return}
- if(n<lo||n>hi){const count=hi-lo;lo=Math.max(0,Math.min(dates.length-1-count,n-Math.round(count*.5)));hi=lo+count}
- draw()
+ replayChart.follow(d)
 }
 $('gran').onclick=e=>{if(!e.target.dataset.g)return;gran=e.target.dataset.g;for(let b of $('gran').children)b.classList.toggle('on',b.dataset.g===gran);drawHistory();pinDate(scaleDays.find(d=>d>=pinned)||lastDay)};
 $('backDay').onclick=()=>pinDate(neighbor(pinned,-1));$('fwdDay').onclick=()=>pinDate(neighbor(pinned,1));
