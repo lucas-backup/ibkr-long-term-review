@@ -55,7 +55,7 @@ def write_pages(pages):
     for path in sorted(root.glob('v-*'),key=lambda p:p.stat().st_mtime,reverse=True)[3:]:
         if path!=dest and not path.is_symlink():shutil.rmtree(path)
 
-def update(cfg,request=flex.request,pause=time.sleep):
+def update(cfg,request=flex.request,pause=time.sleep,*,history_request=None):
     state=load(optional=bool(cfg.get("history_days")))
     token=cfg['token']
     query=cfg['query']
@@ -116,6 +116,12 @@ def update(cfg,request=flex.request,pause=time.sleep):
                 state['preview']=flex.confirmations(stmt,due,state['account'])
             except Exception:
                 msg+=' · 成交预览暂未刷新'
+    if history_request and end>=due and start==end:
+        try:
+            report.fill_realized(state,lambda a,b:history_request(token,query,a,through=b))
+        except Exception:
+            # Optional history enrichment cannot hold up the daily statement.
+            print('Execution P/L history unavailable, keeping the saved ledger',flush=True)
     msg=refresh_quotes(state,cfg,msg)
     save(state)
     publish(state,msg)
@@ -164,7 +170,7 @@ def run():
         spot=binance_spot.Monitor(ROOT/'private'/'binance.json')
     while True:
         try:
-            through=update(cfg)
+            through=update(cfg,history_request=flex.request)
             if oneshot:sys.exit(0 if through>=market.target(now()) else 2)
         except Exception as exc:
             # urllib exceptions can include the full URL with a token.

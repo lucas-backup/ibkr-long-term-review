@@ -18,10 +18,10 @@ def get(url,params,*,timeout=45):
     require(len(content)<=16_000_000,'report too large')
     return content
 
-def request(token,query,day=None):
+def request(token,query,day=None,*,through=None):
     base='https://ndcdyn.interactivebrokers.com/AccountManagement/FlexWebService/'
     params={'v':'3','t':token,'q':query}
-    if day:params.update(fd=day.strftime('%Y%m%d'),td=day.strftime('%Y%m%d'))
+    if day:params.update(fd=day.strftime('%Y%m%d'),td=(through or day).strftime('%Y%m%d'))
     action='SendRequest'
     for attempt in range(12):
         if attempt:time.sleep(7)
@@ -118,6 +118,26 @@ def prior_session_fx(stmt,a,executed,start,end):
                 and num(row,'tradeQuantity')==num(a,'quantity') and num(row,'tradePrice')==num(a,'tradePrice'))
     except (KeyError,ValueError,Check):return False
 
+def execution(a):
+    require(a.get('levelOfDetail','EXECUTION')=='EXECUTION','use Trades / Executions only')
+    k,n,s=ident(a)
+    stamp=a.get('dateTime') or a['tradeDate']+';'+a['tradeTime']
+    digits=re.sub('[^0-9]','',stamp)
+    require(len(digits)>=14,'use YYYYMMDD and HHmmss')
+    t=dt.datetime.strptime(digits[:14],'%Y%m%d%H%M%S').replace(tzinfo=NY)
+    qty=abs(num(a,'quantity'))
+    price=num(a,'tradePrice')
+    require(a['buySell'] in ('BUY','SELL') and qty>0,'invalid trade')
+    if a['buySell']=='SELL':qty=-qty
+    codes=[v for v in re.split('[;, ]',a.get('notes','')) if re.fullmatch('[A-Za-z0-9]+',v)]
+    if a.get('openCloseIndicator') in ('O','C'):codes.append(a['openCloseIndicator'])
+    inverse=n=='CNH.USD'
+    side='E' if set(codes)&{'Ex','Ep','A'} else 'B' if (qty>0)!=inverse else 'S'
+    row=dict(t=t.strftime('%Y-%m-%d %H:%M:%S'),day=t.date().isoformat(),ms=int(t.timestamp()*1000),sym=s,name=n,k=k,qty=float(qty),price=float(price),plot=float(1/price if inverse else price),side=side,code=codes,close=float(a['closePrice']) if a.get('closePrice') else None)
+    if k!='F':
+        row['realized']=float(num(a,'fifoPnlRealized')) if a.get('fifoPnlRealized') else None
+    return row,t
+
 def parse(stmt):
     end=date(stmt.attrib['toDate'])
     start=date(stmt.attrib['fromDate'])
@@ -170,24 +190,12 @@ def parse(stmt):
     trades=[]
     for x in stmt.iter('Trade'):
         a=x.attrib
-        require(a.get('levelOfDetail','EXECUTION')=='EXECUTION','use Trades / Executions only')
-        k,n,s=ident(a)
-        stamp=a.get('dateTime') or a['tradeDate']+';'+a['tradeTime']
-        digits=re.sub('[^0-9]','',stamp)
-        require(len(digits)>=14,'use YYYYMMDD and HHmmss')
-        t=dt.datetime.strptime(digits[:14],'%Y%m%d%H%M%S').replace(tzinfo=NY)
+        row,t=execution(a)
         late_fx=not (start<=t.date()<=end)
-        if late_fx:require(k=='F' and prior_session_fx(stmt,a,t,start,end),'historical correction needs review')
-        qty=abs(num(a,'quantity'))
-        price=num(a,'tradePrice')
-        require(a['buySell'] in ('BUY','SELL') and qty>0,'invalid trade')
-        if a['buySell']=='SELL':qty=-qty
-        codes=[v for v in re.split('[;, ]',a.get('notes','')) if re.fullmatch('[A-Za-z0-9]+',v)]
-        if a.get('openCloseIndicator') in ('O','C'):codes.append(a['openCloseIndicator'])
-        inverse=n=='CNH.USD'
-        side='E' if set(codes)&{'Ex','Ep','A'} else 'B' if (qty>0)!=inverse else 'S'
-        trades.append(dict(t=t.strftime('%Y-%m-%d %H:%M:%S'),day=(end if late_fx else t.date()).isoformat(),ms=int(t.timestamp()*1000),sym=s,name=n,k=k,qty=float(qty),price=float(price),plot=float(1/price if inverse else price),side=side,code=codes,close=float(a['closePrice']) if a.get('closePrice') else None))
-        if late_fx:trades[-1]['late_fx']=True
+        if late_fx:
+            require(row['k']=='F' and prior_session_fx(stmt,a,t,start,end),'historical correction needs review')
+            row.update(day=end.isoformat(),late_fx=True)
+        trades.append(row)
     require(not list(stmt.iter('Order')) or trades,'use Trades / Executions')
     if not trades:
         require(not num(nav,'commissions','0') and not num(nav,'forexCommissions','0'),'commission without executions, check Trades section')

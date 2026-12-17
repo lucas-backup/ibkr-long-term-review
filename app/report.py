@@ -1,8 +1,9 @@
 import json, datetime as dt, re, hashlib, math
+from collections import defaultdict
 from pathlib import Path
 from decimal import Decimal as D
 from matching import replay
-from flex import require, parse, Check, NY, get
+from flex import require, parse, Check, NY, get, execution, date
 import market
 
 APP=Path(__file__).resolve().parent
@@ -88,6 +89,36 @@ def advance(state,stmt):
     high=max(1,ret,1+max(h['ret'] for h in daily.values())/100)
     daily[day]=dict(rows=rows,flow=flow,nav=nav,cash=cash,funding=item['funding'],ret=(ret-1)*100,dd=(ret/high-1)*100,session=market.session(item['day']),flex=True,pnl=total)
     return True
+
+def fill_realized(state, fetch):
+    """Enrich old executions only. Never replay an aggregate statement into the ledger."""
+    records=[r for r in state['data']['records'] if r['k']!='F']
+    missing=[r['day'] for r in records if 'realized' not in r]
+    if not missing or not state.get('close_baseline'):
+        return
+    start=dt.date.fromisoformat(min(missing))
+    end=min(dt.date.fromisoformat(max(missing)),start+dt.timedelta(days=364))
+    stmt=fetch(start,end)
+    require(hashlib.sha256(stmt.get('accountId','').encode()).hexdigest()==state['account'],'wrong main account')
+    require(date(stmt.get('fromDate'))==start and date(stmt.get('toDate'))==end,'unexpected history window')
+    def key(r):
+        return tuple(r[k] for k in ('name','t','qty','price','side'))
+    existing=defaultdict(list)
+    values=defaultdict(list)
+    for r in records:
+        if start.isoformat()<=r['day']<=end.isoformat():
+            existing[key(r)].append(r)
+    for x in stmt.iter('Trade'):
+        if x.get('assetCategory')=='CASH':continue
+        row,_=execution(x.attrib)
+        values[key(row)].append(row['realized'])
+    require(existing.keys()==values.keys() and all(len(rows)==len(values[k]) for k,rows in existing.items()),
+            'history executions do not reconcile')
+    for k,rows in existing.items():
+        # Same-second identical fills cannot be assigned differing lot results safely.
+        value=values[k][0] if len(set(values[k]))==1 else None
+        for row in rows:
+            row.setdefault('realized',value)
 
 def cnh_bars(first,end):
     # This endpoint wraps a string in JSONP. Only decode the quoted data, never execute it.
@@ -179,7 +210,9 @@ def render(state,status):
     chart=chart.replace('__TV_LICENSE__',template(vendor+'LICENSE'))
     chart=chart.replace('__SPOT_JS__',template('binance-spot.js'))
     chart=chart.replace('__REPLAY_CHART__',template('ibkr-replay.js'))
-    for k,v in dict(OVERVIEW=template('ibkr-overview.html'),OVERVIEW_JS=template('ibkr-overview.js'),TRADE_LINKS=template('ibkr-links.js'),END=end,COUNTS=counts+'　·　'+status,PAYLOAD=dump(data)).items():
+    for k,v in dict(OVERVIEW=template('ibkr-overview.html'),OVERVIEW_JS=template('ibkr-overview.js'),TRADE_LINKS=template('ibkr-links.js'),END=end,COUNTS=counts+'　·　'+status,PAYLOAD=dump(dict(data,
+            contractPnl={n:float(row[3]) for n,row in state['contracts'].items()},
+            unrealized={row[0]:row[5] for row in state['hold']}))).items():
         chart=chart.replace('__'+k+'__',v)
     first=next(iter(daily))
     seed_end=state.get('seed_end') or next((day for day in reversed(daily) if 'flex' not in daily[day]),first)

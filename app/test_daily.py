@@ -413,6 +413,115 @@ class DailyTests(unittest.TestCase):
             self.assertEqual(errors,[])
             browser.close()
 
+    def test_realized_history_reconciles_before_enrichment(self):
+        from copy import deepcopy
+        self.run_sync(2)
+        state=service.load()
+        old=state['data']['records'][0]
+        old.pop('realized')
+        sample=mock_report(self.base,str(DUE),True)
+        trade=sample.find('.//Trade')
+        trade.set('fifoPnlRealized','3.25')
+        self.assertEqual(flex.parse(sample)['trades'][0]['realized'],3.25)
+        before=deepcopy(state)
+        sample.set('accountId','other')
+        with self.assertRaises(flex.Check):
+            report.fill_realized(state,lambda a,b:sample)
+        sample.set('accountId','dummy')
+        trade.set('tradePrice','101')
+        with self.assertRaises(flex.Check):
+            report.fill_realized(state,lambda a,b:sample)
+        self.assertEqual(state,before)
+        trade.set('tradePrice','100')
+        report.fill_realized(state,lambda a,b:sample)
+        self.assertEqual(old.pop('realized'),3.25)
+        self.assertEqual(state,before)
+        state['data']['records'].append(dict(old,i=1))
+        other=deepcopy(trade)
+        other.set('fifoPnlRealized','4')
+        sample.find('Trades').append(other)
+        report.fill_realized(state,lambda a,b:sample)
+        self.assertEqual([r['realized'] for r in state['data']['records']],[None,None])
+        report.fill_realized(state,lambda a,b:self.fail('repeated enrichment'))
+
+    @unittest.skipUnless(__import__('os').getenv('BROWSER_TEST'),'browser opt-in')
+    def test_mt5_range_and_pnl(self):
+        from playwright.sync_api import sync_playwright
+        self.run_sync(2)
+        state=service.load()
+        data=state['data']
+        base=data['records'][0]
+        data['records']=[]
+        days=[(DUE-dt.timedelta(days=i)).isoformat() for i in range(45,-1,-1)]
+        data['daily']={day:dict(data['daily'][str(DUE)]) for day in days}
+        data['bars']={'TEST':{day:[100,107,99,104] for day in days}}
+        for j in range(16):
+            opt=j>=14
+            d=days[2*j+3]
+            buy=j%2==0
+            price=(2 if buy else 3) if opt else (100 if buy else 104)
+            data['records'].append(dict(base,i=j,t=d+' 11:00:00',day=d,
+                name='TEST 18DEC26 95 C' if opt else 'TEST',k='O' if opt else 'S',
+                qty=1 if buy else -1,price=price,plot=price,side='B' if buy else 'S',
+                realized=3.25 if j==1 else None))
+        report.replay(data)
+        service.publish(state,'test')
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch()
+            tab=browser.new_page(viewport={'width':1440,'height':900},has_touch=True)
+            errors=[]
+            tab.on('pageerror',lambda e:errors.append(str(e)))
+            tab.set_default_timeout(3000)
+            tab.goto((self.root/'site/current/index.html').as_uri())
+            tab.locator('#plot').scroll_into_view_if_needed()
+            tab.wait_for_function('replayChart.markers.length===16')
+            self.assertIn('$0.00',tab.locator('#timeline .result').first.inner_text())
+            self.assertIn('+$3.25',tab.locator('#timeline .result').nth(1).inner_text())
+            self.assertIn('≈ +$100.00',tab.locator('#timeline .result').last.inner_text())
+            self.assertIn('+$127.25',tab.locator('#totals').inner_text())
+            self.assertTrue(tab.evaluate("replayChart.markers.filter(g=>g.opt).every(g=>g.y>replayChart.chart.paneSize().height-54)"))
+            tab.locator('#connections').select_option('all')
+            tab.wait_for_function('replayChart.linkCount===8')
+            tab.locator('#connections').select_option('off')
+            tab.wait_for_function('replayChart.linkCount===0')
+            tab.locator('#timeline button').nth(1).click()
+            tab.locator('#connections').select_option('auto')
+            tab.wait_for_function('replayChart.linkCount===1')
+            width='()=>{const r=replayChart.chart.timeScale().getVisibleLogicalRange();return r.to-r.from}'
+            for method in ('button','shift','touch'):
+                if method=='touch':
+                    tab.set_viewport_size({'width':390,'height':844})
+                    tab.wait_for_function('replayChart.chart.paneSize().width<390')
+                tab.locator('#annual').click()
+                tab.wait_for_function('replayChart.chart.timeScale().getVisibleLogicalRange().from<0')
+                original=tab.evaluate(width)
+                if method!='shift':tab.locator('#brush').click()
+                tab.locator('#plot').scroll_into_view_if_needed()
+                rect=tab.locator('#plot').bounding_box()
+                start,finish=[rect['x']+rect['width']*u for u in (.55,.2)]
+                y=rect['y']+80
+                if method=='touch':
+                    client=tab.context.new_cdp_session(tab)
+                    for event,x in [('touchStart',start),('touchMove',finish),('touchEnd',finish)]:
+                        client.send('Input.dispatchTouchEvent',dict(type=event,touchPoints=[] if event=='touchEnd' else [dict(x=x,y=y)]))
+                else:
+                    if method=='shift':tab.keyboard.down('Shift')
+                    tab.mouse.move(start,y)
+                    tab.mouse.down()
+                    tab.mouse.move(finish,y+10,steps=5)
+                    self.assertTrue(tab.locator('#rangeBand').is_visible())
+                    tab.mouse.up()
+                    if method=='shift':tab.keyboard.up('Shift')
+                tab.wait_for_function('replayChart.chart.timeScale().getVisibleLogicalRange().from>0')
+                self.assertLess(tab.evaluate(width),original*.7)
+                self.assertEqual(tab.evaluate('instant.i'),1)
+                tab.locator('#undoRange').click()
+                tab.wait_for_function('replayChart.chart.timeScale().getVisibleLogicalRange().from<0')
+                self.assertAlmostEqual(tab.evaluate(width),original,places=2)
+            self.assertFalse(tab.evaluate('document.documentElement.scrollWidth>innerWidth'))
+            self.assertEqual(errors,[])
+            browser.close()
+
     def test_spot_read_only_and_hot_reload(self):
         self.run_sync(2)
         path=self.root/'private'/'binance.json'
