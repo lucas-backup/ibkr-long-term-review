@@ -437,12 +437,17 @@ class DailyTests(unittest.TestCase):
             dict(accountType='SPOT',balances=[
                 dict(asset='BTC',free='.1',locked='.2'),dict(asset='USDT',free='25',locked='0'),
                 dict(asset='XYZ',free='4',locked='0'),dict(asset='NOPRICE',free='5',locked='0')]),
+            dict(total=1,rows=[dict(asset='XYZ',totalAmount='1')]),
+            [dict(assetCode='TESTB',underlyingEquitySymbol='TEST')],
+            [dict(walletName='Funding',assetBalances=[
+                dict(asset='TESTB',free='1',locked='0',btcValuation='0.02'),
+                dict(asset='USDT',free='9000',locked='0')])],
             [dict(symbol='BTCUSDT',price='1000'),dict(symbol='XYZBTC',price='0.001')]
         ]) as api,patch.object(service,'spot',monitor):
             self.assertTrue(monitor.poll())
-            self.assertEqual([r['value'] for r in monitor.current['rows']],[300,25,4,None])
+            self.assertEqual([r['value'] for r in monitor.current['rows']],[300,25,20,5,None])
             self.assertFalse(monitor.poll())
-            self.assertEqual(api.call_count,3)
+            self.assertEqual(api.call_count,6)
             api.assert_called_with(binance_spot.PRICES)
             service.write_pages(service.published)
             html=(self.root/'site/current/index.html').read_text()
@@ -454,6 +459,34 @@ class DailyTests(unittest.TestCase):
             self.assertTrue(monitor.poll())
             service.write_pages(service.published)
             self.assertNotIn('NOPRICE',(self.root/'site/current/index.html').read_text())
+
+    def test_flexible_pagination_and_duplicate(self):
+        page=lambda asset:dict(total=2,rows=[dict(asset=asset,totalAmount='1')])
+        with patch.object(binance_spot,'request',side_effect=[page('XYZ'),page('USDT')]) as api:
+            self.assertEqual(binance_spot.flexible(None),{'XYZ':1,'USDT':1})
+            api.assert_called_with(binance_spot.EARN,None,page=2)
+        with patch.object(binance_spot,'request',side_effect=[page('XYZ'),page('XYZ')]):
+            with self.assertRaises(ValueError):
+                binance_spot.flexible(None)
+
+    def test_flexible_and_stocks(self):
+        def balance(asset,amount,btc='0'):
+            return dict(asset=asset,free=amount,locked='0',btcValuation=btc)
+        with patch.object(binance_spot,'request',side_effect=[
+            dict(enableReading=True,enableSpotAndMarginTrading=False,enableWithdrawals=False),
+            dict(accountType='SPOT',balances=[balance('LDUSDT','2'),balance('USDT','3'),
+                 balance('LDO','2'),balance('TESTB','1'),balance('DUST','4.999')]),
+            dict(total=1,rows=[dict(asset='USDT',totalAmount='2')]),
+            [dict(assetCode='TESTB',underlyingEquitySymbol='TEST')],
+            [dict(walletName='Spot',assetBalances=[balance('TESTB','1','0.01')]),
+             dict(walletName='Funding',assetBalances=[balance('TESTB','2','0.02'),balance('EQ_ABC','1','0.02')])],
+            [dict(symbol='BTCUSDT',price='1000'),dict(symbol='DUSTUSDT',price='1'),dict(symbol='LDOUSDT',price='3')]
+        ]):
+            result=binance_spot.snapshot(None)
+            self.assertEqual(result['warnings'],[])
+            self.assertEqual(result['total'],65.999)
+            self.assertEqual([(r['asset'],r['value']) for r in result['rows']],
+                             [('TESTB',30),('EQ_ABC',20),('LDO',6),('USDT',5)])
 
     def test_spot_network_and_permissions(self):
         for flag in ('enableSpotAndMarginTrading','enableFutures','permitsUniversalTransfer','enableInternalTransfer'):
@@ -477,6 +510,11 @@ class DailyTests(unittest.TestCase):
             self.assertIn('signature=',req.full_url)
             self.assertNotIn('private',req.full_url)
             self.assertNotIn('example',req.full_url)
+            binance_spot.request(binance_spot.FUNDING,('example','private'))
+            lookup=opener.open.call_args.args[0]
+            self.assertEqual(lookup.get_method(),'POST')
+            self.assertIn(b'needBtcValuation=true',lookup.data)
+            self.assertIn(b'signature=',lookup.data)
             binance_spot.request(binance_spot.PRICES)
             self.assertNotIn('X-mbx-apikey',opener.open.call_args.args[0].headers)
             with self.assertRaises(ValueError):
@@ -488,8 +526,9 @@ class DailyTests(unittest.TestCase):
         self.run_sync(2)
         monitor=binance_spot.Monitor(None)
         monitor.current=dict(at=1797489917,rows=[
-            dict(asset='BTC',free='0.03',locked='0.01',value=2000),
-            dict(asset='USDT',free='10',locked='0',value=10)])
+            dict(asset='BTC',amount='0.04',locked='0.01',earn='0.002',kind='',value=2000),
+            dict(asset='EQ_TEST',amount='1',locked='0',earn='0',kind='股票',value=10)],
+            total=2010,warnings=[],hasStocks=True,hasEarn=True)
         with patch.object(service,'spot',monitor):
             service.write_pages(service.published)
         with sync_playwright() as pw:
@@ -504,6 +543,8 @@ class DailyTests(unittest.TestCase):
                 tab.locator('#spotTab').click()
                 self.assertIn('2,010.00',tab.locator('#spotRing').inner_text())
                 self.assertIn('0.01',tab.locator('#spotTable').inner_text())
+                self.assertIn('股票',tab.locator('#spotTable').inner_text())
+                self.assertIn('0.002',tab.locator('#spotTable').inner_text())
                 self.assertFalse(tab.locator('#allocation').is_visible())
                 self.assertFalse(tab.evaluate("document.documentElement.scrollWidth>innerWidth"))
                 tab.locator('#ibkrTab').click()

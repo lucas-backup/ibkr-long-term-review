@@ -97,13 +97,17 @@ header p{margin-top:3px}#instrument h2{font-size:15px;color:#bed0df}
 .spotRow>:first-child{text-align:left}
 .spotRow i{display:inline-block;width:9px;height:9px;margin-right:7px;border-radius:2px}
 .spotRow small{display:none}
+.spotRow em{display:block;line-height:1.6;font-style:normal;font-size:11px;font-weight:400;color:var(--dim)}
+#spotContent details{margin-top:16px;color:var(--dim);font-size:13px}
+#spotContent summary{cursor:pointer}
+#spotContent .spotWarning{color:#f0c16d}
 .spotRow:last-child{border-bottom:0}
 @media(max-width:900px){#spotGrid{grid-template-columns:1fr;gap:12px}#spotContent{padding:14px}#spotRing{width:210px}}
 @media(max-width:590px){.spotRow{grid-template-columns:1fr 1fr auto;gap:4px 8px;font-size:13px}.spotRow:first-child{display:none}.spotRow small{display:inline;color:var(--dim);font-size:11px}.spotRow>span:nth-child(2),.spotRow>span:nth-child(3){grid-row:2;text-align:left}.spotRow>span:nth-child(3){grid-column:2/4;text-align:right}}
 </style></head>
 <body>
 <nav id="accounts" class="between" aria-label="账户切换">
-<div class="row"><button id="ibkrTab" aria-controls="ibkrView" aria-pressed="true">IBKR</button><button id="spotTab" aria-controls="spotView" aria-pressed="false">币安现货</button></div>
+<div class="row"><button id="ibkrTab" aria-controls="ibkrView" aria-pressed="true">IBKR</button><button id="spotTab" aria-controls="spotView" aria-pressed="false">币安</button></div>
 <small id="period">__START__ – __END__　 ·　美东交易日</small>
 </nav>
 <main id="ibkrView">
@@ -137,8 +141,8 @@ __OVERVIEW__
 <dialog id="guide"><div class="between"><h2 id="result"></h2><button id="done">关闭</button></div><ol><li>打开 TradingView 的 <b id="tv"></b> 日线图。</li><li>右侧 Pine 编辑器 → 新建空白指标，全部替换为复制的代码。</li><li>点「添加到图表」，悬停标记查看时间、数量和价格。</li></ol><p id="share"></p><details id="manual"><summary>展开查看或手动复制脚本</summary><textarea readonly id="code"></textarea></details></dialog>
 </main>
 <main id="spotView" hidden>
-<header><div><h1>币安现货</h1><p id="spotWhen"></p></div></header>
-<section aria-labelledby="spotTitle"><div class="head"><h2 id="spotTitle">现货持仓</h2></div>
+<header><div><h1>币安</h1><p id="spotWhen"></p></div></header>
+<section aria-labelledby="spotTitle"><div class="head"><h2 id="spotTitle">现货、股票与活期理财</h2></div>
 <div id="spotContent"></div>
 </section></main>
 <div hidden id="flash"></div>
