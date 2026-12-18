@@ -22,6 +22,9 @@ function pnlText({value,estimated}){
  const amount=Math.abs(value)<.005?0:value;
  return '<b class="'+(tone(amount)||'white')+'">'+(estimated?'≈ ':'')+signed(amount)+'</b>'
 }
+function tradeAction(x){
+ return x.k==='S'&&x.side!=='E'?(x.side==='B'?'买 · ':'卖 · ')+x.act:x.act
+}
 function drawTimeline(){
  const fx=ev[0].k==='F',results=fx?[]:ev.map(realized);
  $('totals').hidden=fx;
@@ -35,7 +38,7 @@ function drawTimeline(){
      '<div class="breakdown"><span>累计已实现'+pnlText({value:realizedSum,estimated})+'</span><span>期末未实现'+pnlText({value:unreal})+'</span></div>'+
      '<details><summary>全账期 · '+(estimated?'≈ 为税费前估算':'盈亏口径')+'</summary>总盈亏取 IBKR 按市值计算的期间损益，包含期初浮盈浮亏的变动和费用，不一定等于已实现与期末未实现之和。已实现优先使用 IBKR 成交记录。≈ 按同合约先进先出估算，资料不足标为待核对。框选只改变图表视野。</details>'
  }
- $('timeline').innerHTML=ev.map((x,j)=>'<button class="'+x.side+'" data-j="'+j+'"><div class="between"><small>'+x.t+'</small><b class="action">'+(x.k==='O'||x.side==='E'?'':x.side==='B'?'买 · ':'卖 · ')+x.act+'</b></div><div class="white">'+x.name+'　'+fmt(Math.abs(x.qty))+' '+unit(x)+' '+cost(x)+'</div>'+
+ $('timeline').innerHTML=ev.map((x,j)=>'<button class="'+x.side+'" data-j="'+j+'"><div class="between"><small>'+x.t+'</small><b class="action">'+tradeAction(x)+'</b></div><div class="white">'+x.name+'　'+fmt(Math.abs(x.qty))+' '+unit(x)+' '+cost(x)+'</div>'+
   (fx?'':'<div class="result"><span>持仓 '+fmt(x.prev)+' → '+fmt(x.post)+'</span><span>已实现 '+pnlText(results[j])+'</span></div>')+'</button>').join('')
 }
 function opposite(p,r){return p.a===r?p.b:p.a}
@@ -65,4 +68,47 @@ function pairResult(r){
  const result=qty?'配对 '+fmt(qty)+unit(r)+' · 税费前 <b class="'+tone(pnl)+'">'+signed(pnl)+'</b>':'';
  const notes=[result,r.prior?'期初仓位无开仓价':'',r.unclosed?'尚未平仓':''].filter(Boolean);
  return notes.length?'<div class="dim">'+notes.join(' · ')+'</div>':''
+}
+
+// Sort a copy. The replay and FIFO links rely on the original fill order.
+function setupActivity(){
+ const trades=[...D.records].sort((a,b)=>b.t.localeCompare(a.t)||b.i-a.i);
+ const size=8,rows=$('activityRows');
+ let start=0;
+ if(!trades.length){
+   $('activityHead').hidden=$('activityNote').hidden=true;
+   rows.innerHTML='<p>当前账期暂无成交记录。</p>';
+   return
+ }
+ $('activityNav').hidden=false;
+ function render(){
+   const end=Math.min(start+size,trades.length);
+   $('activityCount').textContent=(start+1)+'–'+end+' / '+trades.length+' 笔';
+   $('newerTrades').disabled=start===0;
+   $('olderTrades').disabled=end===trades.length;
+   rows.innerHTML=trades.slice(start,end).map(x=>{
+     const fx=x.k==='F',side=fx?(x.qty>0?'B':'S'):x.side;
+     const position=fx?'—':fmt(x.prev)+' → '+fmt(x.post);
+     const price=x.price?fmt(x.price,9):'—';
+     return '<button class="activityGrid" data-fill="'+x.i+'" title="查看对应的 K 线">'+
+       '<time datetime="'+x.t.replace(' ','T')+'">'+x.t+'</time>'+
+       '<b class="tradeName">'+x.name+'</b>'+
+       '<span class="tradeKind '+side+'">'+tradeAction(x)+'</span>'+
+       '<span class="execution">'+fmt(Math.abs(x.qty))+' '+unit(x)+' @ '+price+'</span>'+
+       '<span class="positionChange"><span class="mobileLabel">持仓 </span>'+position+'</span>'+
+       '<span class="realizedValue"><span class="mobileLabel">已实现 </span>'+(fx?'—':pnlText(realized(x)))+'</span>'+
+       '<span class="jump" aria-hidden="true">↗</span></button>'
+   }).join('')
+ }
+ $('newerTrades').onclick=()=>{start-=size;render()};
+ $('olderTrades').onclick=()=>{start+=size;render()};
+ rows.onclick=e=>{
+   const b=e.target.closest('[data-fill]');if(!b)return;
+   const x=recordMap.get(+b.dataset.fill);
+   $('filter').value='';$('scope').value='all';
+   setSymbol(x.sym,x.i);
+   $('instrument').focus({preventScroll:true});
+   $('instrument').scrollIntoView()
+ };
+ render()
 }

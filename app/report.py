@@ -222,7 +222,7 @@ def render(state,status):
     if preview and preview['day']>end:
         from html import escape
         title=f"{escape(preview['day'])} 成交预览 · {len(preview['rows'])} 笔"
-        body=''.join('<tr>'+''.join('<td style="padding:5px 12px">'+escape(x)+'</td>' for x in r)+'</tr>' for r in preview['rows'])
+        body=''.join('<tr>'+''.join('<td style="padding:5px 12px">'+escape(x)+'</td>' for x in r)+'</tr>' for r in sorted(preview['rows'],key=lambda r:r[0],reverse=True))
         block=f'''<details open style="margin:16px 0;padding:16px;background:#141f28;border:1px solid #324758;border-radius:12px">
         <summary style="cursor:pointer;color:#ffcf82">{title}　<small>待正式账单确认，未计入持仓和损益</small></summary>
         <div style="max-height:240px;overflow:auto"><table style="width:100%;margin-top:12px;text-align:left">

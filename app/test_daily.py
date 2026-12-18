@@ -466,6 +466,51 @@ class DailyTests(unittest.TestCase):
         report.fill_realized(state,lambda a,b:self.fail('repeated enrichment'))
 
     @unittest.skipUnless(__import__('os').getenv('BROWSER_TEST'),'browser opt-in')
+    def test_activity_by_execution(self):
+        from playwright.sync_api import sync_playwright
+        self.run_sync(2)
+        state=service.load()
+        data=state['data']
+        stock=data['records'][0]
+        # Separate fills at the same second must remain individually replayable.
+        data['records']=[dict(stock,i=i,t=str(DUE)+' 10:00:00') for i in range(8)]
+        data['records'].extend([
+            dict(stock,i=8,sym='DEMO',name='DEMO',qty=-1,side='S',realized=2.25),
+            dict(stock,i=9,name='TEST 18DEC26 95 P',k='O',t=str(DUE)+' 11:00:00')])
+        report.replay(data)
+        service.publish(state,'test')
+        with sync_playwright() as pw:
+            browser=pw.chromium.launch()
+            tab=browser.new_page()
+            errors=[]
+            tab.on('pageerror',lambda e:errors.append(str(e)))
+            tab.set_default_timeout(3000)
+            tab.goto((self.root/'site/current/index.html').as_uri())
+            for w in (1380,390):
+                tab.set_viewport_size(dict(width=w,height=850))
+                self.assertEqual(tab.locator('#allocation,#account,#activity,#instrument').evaluate_all(
+                    'els=>els.map(el=>el.id)'),['allocation','account','activity','instrument'])
+                self.assertTrue(tab.locator('#instrument h2').is_visible())
+                self.assertFalse(tab.evaluate('document.documentElement.scrollWidth>innerWidth'))
+                rows=tab.locator('#activityRows button')
+                ids=lambda:rows.evaluate_all('els=>els.map(b=>+b.dataset.fill)')
+                self.assertEqual(ids(),[8,9,7,6,5,4,3,2])
+                self.assertIn('+$2.25',rows.first.inner_text())
+                self.assertIn('TEST 18DEC26 95 P',rows.nth(1).inner_text())
+                rows.first.click()
+                self.assertEqual(tab.evaluate('[sym,instant.i]'),['DEMO',8])
+                tab.locator('#olderTrades').click()
+                self.assertEqual(ids(),[1,0])
+                self.assertTrue(tab.locator('#olderTrades').is_disabled())
+                rows.last.click()
+                self.assertEqual(tab.evaluate('[sym,instant.i]'),['TEST',0])
+                self.assertEqual(tab.evaluate("intraday(instant).rows.find(r=>r[0]==='TEST')[1]"),1)
+                tab.locator('#newerTrades').click()
+                self.assertTrue(tab.locator('#newerTrades').is_disabled())
+            self.assertEqual(errors,[])
+            browser.close()
+
+    @unittest.skipUnless(__import__('os').getenv('BROWSER_TEST'),'browser opt-in')
     def test_mt5_range_and_pnl(self):
         from playwright.sync_api import sync_playwright
         self.run_sync(2)
@@ -669,7 +714,7 @@ class DailyTests(unittest.TestCase):
             tab.set_default_timeout(2500)
             tab.goto((self.root/'site/current/index.html').as_uri()+'#binance')
             banner=tab.locator('#riskBanner')
-            self.assertEqual(banner.text_content(),'控制风险，控制情绪！')
+            self.assertEqual(banner.text_content().strip(),'控制风险，控制情绪！')
             for w in (1380,390):
                 tab.set_viewport_size(dict(width=w,height=850))
                 tab.locator('#spotTab').click()
@@ -722,7 +767,8 @@ class DailyTests(unittest.TestCase):
             self.assertTrue(tab.locator('#allocLatest').is_disabled())
             self.assertEqual(tab.locator('#allocDate').input_value(),str(DUE))
             self.assertIn('TEST',tab.locator('#allocTable').inner_text())
-            self.assertIn('暂无成交',tab.locator('body').inner_text())
+            self.assertIn('暂无成交',tab.locator('#activityRows').inner_text())
+            self.assertFalse(tab.locator('#activityNav').is_visible())
             self.assertNotIn('NaN',tab.locator('body').inner_text())
             self.assertEqual(errors,[])
             browser.close()

@@ -15,10 +15,14 @@ function intraday(x){
  const day=x.t.slice(0,10),start=D.daily[days[days.indexOf(day)-1]]||D.daily[firstDay];
  const rows=Object.fromEntries(start.rows.map(([n,q,m,v])=>[n,[n,q,m,v,'前日估值']]));
  for(const r of allEvents){
- if(r.t>x.t)break;if(!r.t.startsWith(day)||r.k==='F')continue;
+ if(r.t>x.t)break;
+ if(!r.t.startsWith(day))continue;
+ if(r.k==='F'){if(r===x)break;continue}
  if(!r.post)delete rows[r.name];else{
  const m=r.price||rows[r.name]?.[2];rows[r.name]=[r.name,r.post,m,m*r.post*(r.k==='O'?100:1),'最近成交']
- }}
+ }
+ if(r===x)break
+ }
  const a=Object.values(rows);return {rows:a,group:aggregate(a),gross:gross(a)}
 }
 function weight(h,r,net){return net?r.net/h.nav*100:r.abs/(h.gross||1)*100}

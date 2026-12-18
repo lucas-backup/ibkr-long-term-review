@@ -71,7 +71,7 @@ input{cursor:text}section,aside,dialog{background:var(--panel);border:1px solid 
 @media(max-width:850px){body{padding:12px}.layout{grid-template-columns:100%}#timeline{height:300px}#plot{height:410px;min-height:0}.head{padding:10px}header{gap:14px}#positions{padding:12px}.actions{gap:5px}button,.btn{font-size:13px;padding:6px 8px}#tip{font-size:11px}#positions .between{gap:8px}}
 #account{margin-top:20px}#instrument{scroll-margin-top:8px}
 header{border-bottom:1px solid var(--line);padding-bottom:16px;margin:5px 0 14px}
-header p{margin-top:3px}#instrument h2{font-size:15px;color:#bed0df}
+header p{margin-top:3px}#instrument{margin-bottom:12px}
 #plot{height:clamp(445px,55vh,720px)}
 #legend{gap:12px;padding-bottom:3px}
 #legend .buy,.layout #timeline .B,#info b.B,#tip .buy{color:#79bdff}
@@ -108,31 +108,65 @@ header p{margin-top:3px}#instrument h2{font-size:15px;color:#bed0df}
 @media(max-width:850px){#timeline{height:420px}#legend{padding:9px 10px;gap:8px}#range button{padding:5px 8px}#quoteRead{padding:5px 10px}#totals{padding:10px 13px}}
 #timeline button.paired,#info .pairLinks button.paired{background:#1b293d;border-color:#6796c7}
 #info .pairLinks{max-height:140px;overflow:auto}
-@media(max-width:680px){#instrument h2{display:none}#plot{height:405px}#legend{gap:7px;padding:8px 10px}#opt{order:5}header p{font-size:12px}#range{gap:5px}}
+@media(max-width:680px){#instrument h2{width:100%}#plot{height:405px}#legend{gap:7px;padding:8px 10px}#opt{order:5}header p{font-size:12px}#range{gap:5px}}
 #accounts{margin-bottom:12px}
 #accounts .row{gap:3px;background:#11181f;border:1px solid var(--line);padding:3px;border-radius:9px}
 #accounts button{font-weight:600;font-size:13px;letter-spacing:.25px;padding:5px 16px;border-color:transparent;background:transparent;color:var(--dim)}
 #accounts button[aria-pressed=true]{color:#a1e7d1;border-color:#345b56;background:#19352e}
 #accounts button:hover{color:#fff}
 #riskBanner{
- position:relative;display:flex;align-items:center;justify-content:center;
- margin:16px 0 24px;padding:clamp(30px,3.2vw,64px) 0;
- border:1px solid #965c27;border-radius:12px;overflow:hidden;
- background:radial-gradient(ellipse at 50% 115%,#ff931428,transparent 70%),linear-gradient(105deg,#352414,#191612 35%,#191612 65%,#352414);
- color:#fff3db;font:900 clamp(32px,5.6vw,110px)/1.18 "PingFang SC","Microsoft YaHei",sans-serif;
- letter-spacing:.045em;text-shadow:0 3px 10px #0006;-webkit-text-stroke:.018em currentColor
+ position:relative;isolation:isolate;display:flex;justify-content:center;align-items:center;
+ margin:16px 0 24px;padding:clamp(26px,3vw,56px) 0;overflow:hidden;
+ color:#f4f5e9;background:radial-gradient(ellipse 34% 125% at 85% 48%,#937f55aa,transparent 72%),
+ linear-gradient(175deg,#0e2129,#16373c 68%,#39615e);border:1px solid #345156;border-radius:12px;
+ font:700 clamp(30px,5.1vw,96px)/1.28 "Songti SC","Noto Serif CJK SC","STSong","SimSun",serif;
+ letter-spacing:.07em;text-shadow:0 2px 12px #05191a88
 }
-#riskBanner::before,#riskBanner::after{
- content:"";position:absolute;inset:0 auto 0 0;width:14%;pointer-events:none;
- background:repeating-linear-gradient(115deg,#ffa528a6 0 .16em,transparent .16em .34em);
- mask-image:linear-gradient(90deg,#000,transparent)
+#riskBanner::before{
+ content:"";position:absolute;z-index:-2;left:85%;top:39%;transform:translate(-50%,-50%);
+ width:clamp(34px,4.6vw,88px);aspect-ratio:1;border-radius:50%;
+ background:linear-gradient(#ffe5ad,#d3a267);box-shadow:0 0 44px #ffc87855
 }
-#riskBanner::after{left:auto;right:0;transform:scaleX(-1)}
-#riskBanner span{white-space:nowrap}
-#riskBanner span:last-child{color:#ffb340;margin-right:-.5em}
+#riskBanner svg{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+#riskBanner span:last-child{color:#ffdda0;margin-right:-.55em}
 @media(max-width:600px){
- #riskBanner{flex-direction:column;font-size:11.5vw;gap:.12em;padding:22px 0;margin:12px 0 18px}
- #riskBanner span{margin-right:-.5em}
+ #riskBanner{flex-direction:column;font-size:10.6vw;padding:19px 0;margin:12px 0 18px}
+ #riskBanner span{margin-right:-.55em}
+ #riskBanner::before{top:25%;left:87%}
+}
+#activity{margin:20px 0 24px;scroll-margin-top:12px;overflow:hidden}
+#activity .head small,#activityNav{font-size:12px;color:var(--dim)}
+#activityNav button{padding:4px 10px;font-size:13px}
+#activityNav[hidden],#activity #activityHead[hidden]{display:none}
+#activity .activityGrid{
+ display:grid;grid-template-columns:155px 1.6fr 1.2fr 1.4fr 1fr 1fr 18px;gap:12px;
+ align-items:center;width:100%;text-align:right;padding:12px 18px;overflow-wrap:anywhere
+}
+#activity .activityGrid>:nth-child(-n+3){text-align:left}
+#activityHead{font-size:12px;color:var(--dim);background:#0f161d}
+#activityRows button{border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;font-size:13px;transition:background .15s}
+#activityRows button:hover,#activityRows button:focus-visible{background:#192c38;outline-offset:-3px}
+#activityRows time,#activityRows .positionChange{color:#aec0ce}
+#activityRows .tradeKind{justify-self:start;border-radius:5px;background:#1c3952;color:#a9d6ff;padding:3px 8px;font-size:12px;font-weight:600}
+#activityRows .tradeKind.S{background:#462631;color:#ffb2be}
+#activityRows .tradeKind.E{background:#37294c;color:#d8beff}
+#activityRows .jump{color:#8da9bb;transition:transform .15s}
+#activityRows button:hover .jump{transform:translate(2px,-2px);color:#a1e7d1}
+#activityRows .mobileLabel{display:none}
+#activityRows p{padding:18px}
+#activityNote{border-top:1px solid var(--line);padding:9px 18px;font-size:12px}
+@media(max-width:980px){
+ #activity #activityHead{display:none}
+ #activity .activityGrid{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:6px 8px;padding:11px 12px}
+ #activityRows time{grid-row:1;grid-column:1;font-size:12px}
+ #activityRows .jump{display:none}
+ #activityRows .tradeKind{grid-column:2;grid-row:1;justify-self:end}
+ #activityRows .tradeName{grid-column:1;grid-row:2}
+ #activityRows .execution{grid-column:2;grid-row:2}
+ #activityRows .positionChange{grid-column:1;text-align:left}
+ #activityRows .realizedValue{grid-column:2}
+ #activityRows .mobileLabel{display:inline;color:var(--dim);font-size:12px}
+ #activityNote{padding:9px 14px}
 }
 #spotContent{padding:22px 24px}
 #spotContent p{margin-top:14px}
@@ -160,10 +194,17 @@ header p{margin-top:3px}#instrument h2{font-size:15px;color:#bed0df}
 <div class="row"><button id="ibkrTab" aria-controls="ibkrView" aria-pressed="true">IBKR</button><button id="spotTab" aria-controls="spotView" aria-pressed="false">币安</button></div>
 <small id="period">__START__ – __END__　 ·　美东交易日</small>
 </nav>
-<div id="riskBanner" role="note"><span>控制风险，</span><span>控制情绪！</span></div>
+<div id="riskBanner" role="note">
+<svg aria-hidden="true" viewBox="0 0 1400 180" preserveAspectRatio="none"><!-- Layered ridges -->
+<path fill="#71938c" opacity=".38" d="M0 45 45 68 84 60 117 71 179 48 204 58 228 55 280 84 298 82 375 112 442 119 485 131 537 132 570 143 597 140 686 151 742 144 770 149 839 130 876 136 943 127 1011 112 1036 96 1064 101 1119 77 1156 90 1191 80 1217 83 1270 53 1306 63 1331 46 1360 50 1400 29V180H0Z"/>
+<path fill="#2b5355" d="M0 26 36 38 70 57 95 61 136 92 163 87 188 98 212 94 266 117 304 113 360 137 422 143 500 163 537 159 608 169 737 166 812 150 856 157 892 149 919 151 1040 131 1102 100 1138 105 1168 91 1210 100 1258 76 1281 80 1347 42 1373 49 1400 30V180H0Z"/>
+<path fill="#193b41" d="M0 87 57 70 84 83 114 81 157 103 213 111 235 122 265 120 331 147 420 156 532 180H861L1008 158 1030 149 1074 143 1148 115 1172 121 1220 102 1263 106 1292 88 1324 84 1342 72 1400 90V180H0Z"/>
+<path fill="#102832" d="M0 66 37 88 64 92 120 123 151 126 165 136 210 141 254 157 375 180H994L1085 165 1121 153 1162 148 1200 133 1246 124 1290 102 1327 108 1372 81 1400 76V180H0Z"/>
+<path fill="#0b1c25" d="M0 109 23 115 53 137 96 144 123 156 184 166 221 180H1164L1230 163 1300 157 1334 142 1351 142 1400 113V180H0Z"/>
+</svg><span>控制风险，</span><span>控制情绪！</span></div>
 <main id="ibkrView">
 <header><div><h1>买卖与持仓回放</h1><p>__COUNTS__</p></div>
-<div class="row"><a class="btn" id="toReplay" href="#instrument">交易回放 ↓</a><a class="btn" href="#account">账户走势 ↓</a></div></header>
+<div class="row"><a class="btn" href="#account">持仓时间轴 ↓</a><a class="btn" href="#activity">最新交易 ↓</a><a class="btn" id="toReplay" href="#instrument">个股分析 ↓</a></div></header>
 <section id="allocation" aria-labelledby="allocTitle">
 <div class="head between"><div class="row"><h2 id="allocTitle">持仓与现金</h2><span id="allocWhen"></span></div>
 <div class="row"><button id="allocPrev" aria-label="截面前一日">‹</button><input id="allocDate" type="date" aria-label="截面日期"><button id="allocNext" aria-label="截面后一日">›</button><button id="allocLatest">最新持仓</button></div></div>
@@ -172,8 +213,19 @@ header p{margin-top:3px}#instrument h2{font-size:15px;color:#bed0df}
 <div id="allocTable"></div></div>
 <div id="allocNote"></div>
 </section>
+__OVERVIEW__
+<section id="activity" aria-labelledby="activityTitle">
+<div class="head between">
+<div class="row"><h2 id="activityTitle">最新交易活动</h2><small>全账户 · 美东时间</small></div>
+<div class="row" id="activityNav" hidden><span id="activityCount" aria-live="polite"></span>
+<button id="newerTrades">较新</button><button id="olderTrades">较早</button></div>
+</div>
 __ACTIVITY_PREVIEW__
-<div class="between" id="instrument"><h2>个股 K 线与买卖点</h2><div class="row"><small id="chartDate"></small><button id="showAccount">查看此刻持仓 ↓</button></div></div>
+<div id="activityHead" class="activityGrid" aria-hidden="true"><span>成交时间 ↓</span><span>标的 / 合约</span><span>操作</span><span>数量 @ 成交价</span><span>持仓变化</span><span>已实现 · USD</span></div>
+<div id="activityRows"></div>
+<p id="activityNote">点击记录查看对应的 K 线与买卖点。≈ 表示按先进先出估算的税费前盈亏。</p>
+</section>
+<div class="between" id="instrument" tabindex="-1"><h2>个股 K 线与买卖点</h2><div class="row"><small id="chartDate"></small><button id="showAccount">查看此刻持仓 ↑</button></div></div>
 <div class="layout"><aside id="universe"><div id="symbolTools">
 <input type="search" id="filter" aria-label="搜索标的" placeholder="搜索代码">
 <select id="scope" aria-label="筛选标的"><option value="all">全部标的</option><option value="open">期末持仓</option><option value="flat">已清仓</option><option value="gain">盈利</option><option value="loss">亏损</option><option value="option">含期权</option><option value="fx">换汇</option></select>
@@ -185,7 +237,6 @@ __ACTIVITY_PREVIEW__
 <div id="quoteRead"></div>
 <div id="plot"><div id="tvChart" role="group" aria-label="TradingView 日 K 线与日终持仓"></div><div id="positionRead"></div><div id="tip"></div><div id="rangeLayer" hidden><div id="rangeBand" hidden></div><span id="rangeLabel">横向拖选日期，松开放大</span></div></div><div id="info"></div><div id="hint"></div></section>
 <aside id="timelinePanel"><div class="head between"><h2>交易时间线</h2><div class="row"><button id="prev" aria-label="上一笔">‹</button><button id="next" aria-label="下一笔">›</button></div></div><div id="totals"></div><div id="timeline"></div></aside></div>
-__OVERVIEW__
 <details id="tools"><summary>更多工具 · TradingView 脚本及自定义日线</summary><div class="actions"><label class="btn" for="csv">导入日线 CSV</label><input type="file" accept=".csv" id="csv" hidden><button id="one">复制当前标的</button><button id="all" class="main">复制全年 TradingView 脚本</button></div></details>
 <footer><details><summary>数据来源与标记规则</summary><p>报表覆盖 __START__至 __END__。__SEED_END__ 后采用 IBKR Flex 日报，按净资产扣除应计利息、应计股息和外部资金变化计算损益。累计损益从年初零点开始，包含已实现和未实现损益、已入账股息与利息，并扣除佣金和费用。剔除净出入金和赠股活动，期末与 IBKR 账单总损益核对，期间各日为估算值。净资产期初、期末取自 IBKR，其余按日终证券市值、已入账现金及应计股息估算，未逐日计提利息。收益率与回撤按剔除当日出入金后的链式收益估算，外币按日线或已知兑换价换算，各币种净出入金以报表美元总额核对，差额计入该币种最后一次出入金。QQQ 采用价格收益，不含分红。正式收益率以 IBKR 账单为准。缺少期权日线时，用最近报表收盘价反推隐含波动率，按标的收盘价和剩余期限用零利率、无股息的 Black–Scholes 模型估算，不代表实际成交价。休市日沿用最近估值。盘中占比采用前日估值与最近成交价。堆叠图始终按绝对市值计算，快照可切换净资产口径。周、月采用每个周期的最后一天。日线来自 Yahoo Finance 本地缓存，历史持仓估值不随手动导入变化。开平明细按同一证券或同一期权合约先进先出配对，仅用于回放，不代表券商税务批次。期初缺失的开仓、未平仓部分和换汇无配对。同日同方向的成交合并为一个标记。箭头指示交易方向，虚线表示合约内的先进先出配对。多笔成交密集时自动简化，可在图例切换。订单来自 IBKR 活动报表。证券按报表日期归属，时间按美东解释。盘前与盘后价格可能在常规日线范围外。期权在单独的日期轨道标记，权利金仅显示在明细中。日期相同的记录可用左右键逐笔查看。行权交割与到期单列。外汇按美东 17 点换日，周五收盘后的零星换汇保留在周五，CNH.USD 反向换算为 USDCNH。赠股及扣税按日终入账。持仓副图仅显示合约数量，现金在持仓与现金图中单列。导入日线只在本页内存生效，支持 TradingView 日线 CSV，需含 time、open、high、low、close。个人脚本含成交信息，勿公开发布。</p></details></footer>
 <details id="credits"><summary>TradingView Lightweight Charts™ · Apache 2.0</summary><p>__TV_NOTICE__</p><pre>__TV_LICENSE__</pre></details>
@@ -320,6 +371,7 @@ $('csv').onchange=async e=>{
 };
 __OVERVIEW_JS__
 const symbolStats=names.map(describeSymbol);
+setupActivity();
 const initialHash=location.hash.slice(1);
 if(names.length){
  const featured=symbolStats.filter(s=>s.stock&&Object.keys(D.bars[s.n]||{}).length).sort((a,b)=>b.last-a.last)[0];
@@ -328,11 +380,11 @@ if(names.length){
 }else{
  document.querySelector('.layout').style.display='none';$('instrument').style.display='none';
  $('tools').hidden=$('toReplay').hidden=true;
- $('tools').insertAdjacentHTML('beforebegin','<p>当前期间暂无成交记录，可查看日终持仓和净值。</p>');
+
 }
 if(!names.includes(initialHash)){
  if(!names.length)pinDate(lastDay);
- history.replaceState(null,'',location.href.split('#')[0]);if(['instrument','allocation','account'].includes(initialHash))$(initialHash).scrollIntoView()}
+ history.replaceState(null,'',location.href.split('#')[0]);if(['instrument','allocation','account','activity'].includes(initialHash))$(initialHash).scrollIntoView()}
 else $('instrument').scrollIntoView()
 __SPOT_JS__
 </script></body></html>
