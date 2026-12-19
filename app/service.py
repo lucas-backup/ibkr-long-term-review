@@ -116,12 +116,15 @@ def update(cfg,request=flex.request,pause=time.sleep,*,history_request=None):
                 state['preview']=flex.confirmations(stmt,due,state['account'])
             except Exception:
                 msg+=' · 成交预览暂未刷新'
-    if history_request and end>=due and start==end:
+    if history_request:
+        def fetch_history(a,b):
+            if start!=end or end<due:pause(7)
+            return history_request(token,query,a,through=b)
         try:
-            report.fill_realized(state,lambda a,b:history_request(token,query,a,through=b))
+            report.fill_realized(state,fetch_history)
         except Exception:
             # Optional history enrichment cannot hold up the daily statement.
-            print('Execution P/L history unavailable, keeping the saved ledger',flush=True)
+            print('Execution details unavailable, keeping the saved ledger',flush=True)
     msg=refresh_quotes(state,cfg,msg)
     save(state)
     publish(state,msg)

@@ -93,7 +93,7 @@ def advance(state,stmt):
 def fill_realized(state, fetch):
     """Enrich old executions only. Never replay an aggregate statement into the ledger."""
     records=[r for r in state['data']['records'] if r['k']!='F']
-    missing=[r['day'] for r in records if 'realized' not in r]
+    missing=[r['day'] for r in records if 'realized' not in r or 'orderKey' not in r]
     if not missing or not state.get('close_baseline'):
         return
     start=dt.date.fromisoformat(min(missing))
@@ -111,14 +111,16 @@ def fill_realized(state, fetch):
     for x in stmt.iter('Trade'):
         if x.get('assetCategory')=='CASH':continue
         row,_=execution(x.attrib)
-        values[key(row)].append(row['realized'])
+        values[key(row)].append(row)
     require(existing.keys()==values.keys() and all(len(rows)==len(values[k]) for k,rows in existing.items()),
             'history executions do not reconcile')
     for k,rows in existing.items():
         # Same-second identical fills cannot be assigned differing lot results safely.
-        value=values[k][0] if len(set(values[k]))==1 else None
-        for row in rows:
-            row.setdefault('realized',value)
+        for field in ('realized','orderKey'):
+            unique={r[field] for r in values[k]}
+            value=unique.pop() if len(unique)==1 else None
+            for row in rows:
+                row.setdefault(field,value)
 
 def cnh_bars(first,end):
     # This endpoint wraps a string in JSONP. Only decode the quoted data, never execute it.
@@ -225,7 +227,8 @@ def render(state,status):
         body=''.join('<tr>'+''.join('<td style="padding:5px 12px">'+escape(x)+'</td>' for x in r)+'</tr>' for r in sorted(preview['rows'],key=lambda r:r[0],reverse=True))
         block=f'''<details open style="margin:16px 0;padding:16px;background:#141f28;border:1px solid #324758;border-radius:12px">
         <summary style="cursor:pointer;color:#ffcf82">{title}　<small>待正式账单确认，未计入持仓和损益</small></summary>
-        <div style="max-height:240px;overflow:auto"><table style="width:100%;margin-top:12px;text-align:left">
+        <button id="previewSplit" aria-pressed="false" hidden>逐笔</button>
+        <div style="max-height:240px;overflow:auto"><table id="previewTrades" data-day="{escape(preview['day'])}" style="width:100%;margin-top:12px;text-align:left">
         <thead><tr><th>美东时间</th><th>合约</th><th>方向</th><th>数量</th><th>价格</th><th>币种</th></tr></thead>
         <tbody>{body}</tbody></table></div></details>'''
     page=page.replace('__ACTIVITY_PREVIEW__',block,1)

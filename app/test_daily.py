@@ -434,6 +434,30 @@ class DailyTests(unittest.TestCase):
             self.assertEqual(errors,[])
             browser.close()
 
+    def test_order_history_preserves_fills(self):
+        self.run_sync(2)
+        state=service.load()
+        row=state['data']['records'][0]
+        row.pop('orderKey')
+        row['realized']=4.5
+        service.save(state)
+        stmt=mock_report(self.base,str(DUE),True)
+        stmt.find('.//Trade').set('ibOrderID','1234567890123456789')
+        def history(t,q,start,through):
+            self.assertEqual((start,through),(DUE,DUE))
+            return stmt
+        with patch.object(market,'target',return_value=DUE):
+            service.update(dict(CFG,history_days=2),self.fetch,lambda _:None,history_request=history)
+        updated=service.load()
+        enriched=updated['data']['records'][0]
+        self.assertEqual(enriched['orderKey'],flex.order_key(stmt.find('.//Trade').attrib))
+        self.assertTrue(enriched['orderKey'])
+        self.assertIsNone(flex.order_key({'ibOrderID':'0'}))
+        self.assertNotIn('1234567890123456789',(self.root/'site/current/index.html').read_text())
+        self.assertEqual(enriched['realized'],4.5)
+        self.assertEqual(updated['data']['daily'],state['data']['daily'])
+        report.fill_realized(updated,lambda a,b:self.fail('repeated enrichment'))
+
     def test_realized_history_reconciles_before_enrichment(self):
         from copy import deepcopy
         self.run_sync(2)
@@ -473,11 +497,17 @@ class DailyTests(unittest.TestCase):
         data=state['data']
         stock=data['records'][0]
         # Separate fills at the same second must remain individually replayable.
-        data['records']=[dict(stock,i=i,t=str(DUE)+' 10:00:00') for i in range(8)]
+        data['records']=[dict(stock,i=i,t=str(DUE)+f' 09:{2*i:02d}:00') for i in range(7)]
+        data['records'].extend([
+            dict(stock,i=7,t=str(DUE)+' 10:00:00',qty=2,price=101,realized=2),
+            dict(stock,i=10,t=str(DUE)+' 10:00:00',qty=1,price=100,realized=-1),
+            dict(stock,i=11,t=str(DUE)+' 10:01:00',qty=1,price=102,realized=3)])
         data['records'].extend([
             dict(stock,i=8,sym='DEMO',name='DEMO',qty=-1,side='S',realized=2.25),
             dict(stock,i=9,name='TEST 18DEC26 95 P',k='O',t=str(DUE)+' 11:00:00')])
         report.replay(data)
+        state['preview']=dict(day='2026-12-16',rows=[
+            ['10:00:01','TEST','买入','2','11','USD'],['10:00:03','TEST','买入','1','14','USD']])
         service.publish(state,'test')
         with sync_playwright() as pw:
             browser=pw.chromium.launch()
@@ -486,15 +516,41 @@ class DailyTests(unittest.TestCase):
             tab.on('pageerror',lambda e:errors.append(str(e)))
             tab.set_default_timeout(3000)
             tab.goto((self.root/'site/current/index.html').as_uri())
+            self.assertEqual(tab.locator('#previewTrades tbody tr').count(),1)
+            self.assertIn('均价 12',tab.locator('#previewTrades tbody').inner_text())
+            tab.locator('#previewSplit').click()
+            self.assertEqual(tab.locator('#previewTrades tbody tr').count(),2)
+            tab.locator('#previewSplit').click()
             for w in (1380,390):
                 tab.set_viewport_size(dict(width=w,height=850))
                 self.assertEqual(tab.locator('#allocation,#account,#activity,#instrument').evaluate_all(
                     'els=>els.map(el=>el.id)'),['allocation','account','activity','instrument'])
                 self.assertTrue(tab.locator('#instrument h2').is_visible())
                 self.assertFalse(tab.evaluate('document.documentElement.scrollWidth>innerWidth'))
-                rows=tab.locator('#activityRows button')
-                ids=lambda:rows.evaluate_all('els=>els.map(b=>+b.dataset.fill)')
-                self.assertEqual(ids(),[8,9,7,6,5,4,3,2])
+                rows=tab.locator('#activityRows > button')
+                ids=lambda:rows.evaluate_all('els=>els.map(b=>b.hasAttribute("aria-expanded")?null:+b.dataset.fill)')
+                self.assertEqual(ids(),[8,9,None,6,5,4,3,2])
+                group=rows.nth(2)
+                for expected in ('3 笔成交','4 股 · 均价 101','7 → 11','+$4.00'):
+                    self.assertIn(expected,group.inner_text())
+                group.click()
+                details=tab.locator('#activityRows .fills button')
+                self.assertEqual(details.evaluate_all('els=>els.map(b=>+b.dataset.fill)'),[11,10,7])
+                details.last.click()
+                self.assertEqual(tab.evaluate("intraday(instant).rows.find(r=>r[0]==='TEST')[1]"),9)
+                self.assertEqual(tab.locator('#timeline button').count(),9)
+                self.assertIn('7 → 11',tab.locator('#timeline .active').inner_text())
+                tab.locator('#next').click()
+                self.assertEqual(tab.evaluate('instant.i'),9)
+                tab.locator('#prev').click()
+                self.assertEqual(tab.evaluate('instant.i'),11)
+                tab.locator('#splitFills').click()
+                self.assertEqual(tab.locator('#timeline button').count(),11)
+                tab.locator('#prev').click()
+                self.assertEqual(tab.evaluate('instant.i'),10)
+                tab.locator('#splitFills').click()
+                group.click()
+                self.assertFalse(details.first.is_visible())
                 self.assertIn('+$2.25',rows.first.inner_text())
                 self.assertIn('TEST 18DEC26 95 P',rows.nth(1).inner_text())
                 rows.first.click()
@@ -507,6 +563,13 @@ class DailyTests(unittest.TestCase):
                 self.assertEqual(tab.evaluate("intraday(instant).rows.find(r=>r[0]==='TEST')[1]"),1)
                 tab.locator('#newerTrades').click()
                 self.assertTrue(tab.locator('#newerTrades').is_disabled())
+            self.assertEqual(tab.evaluate('''()=>{
+                const row=(i,t,extra={})=>({i,t:'2026-12-15 '+t,name:'ABC',k:'S',qty:1,side:'B',...extra});
+                return fillGroups([row(0,'10:00:00'),row(1,'10:00:55'),row(2,'10:01:01'),
+                    row(3,'10:01:02',{side:'S',qty:-1}),row(4,'10:01:03'),row(5,'10:01:04',{side:'E'}),
+                    row(6,'10:01:05',{orderKey:'A'}),row(7,'10:13:30',{orderKey:'A'}),
+                    row(8,'10:13:30',{name:'ABC 18DEC26 95 P',k:'O'})]).map(g=>g.map(r=>r.i))
+            }'''),[[0,1],[2],[3],[4],[5],[6,7],[8]])
             self.assertEqual(errors,[])
             browser.close()
 

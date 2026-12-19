@@ -1,6 +1,6 @@
 """Private IBKR Activity Flex v3 client. No request URLs or raw statements in logs."""
 import datetime as dt
-import json, re, time, urllib.parse, urllib.request, xml.etree.ElementTree as ET
+import hashlib, json, re, time, urllib.parse, urllib.request, xml.etree.ElementTree as ET
 from decimal import Decimal as Dec
 from market import NY, session
 
@@ -118,6 +118,14 @@ def prior_session_fx(stmt,a,executed,start,end):
                 and num(row,'tradeQuantity')==num(a,'quantity') and num(row,'tradePrice')==num(a,'tradePrice'))
     except (KeyError,ValueError,Check):return False
 
+def order_key(a):
+    # Keep raw broker identifiers out of both the ledger and the rendered report.
+    for key in ('ibOrderID','orderID','brokerageOrderID'):
+        value=a.get(key,'').strip()
+        if value and value not in ('0','-1','N/A','--'):
+            return hashlib.sha256((key+':'+value).encode()).hexdigest()
+    return None
+
 def execution(a):
     require(a.get('levelOfDetail','EXECUTION')=='EXECUTION','use Trades / Executions only')
     k,n,s=ident(a)
@@ -133,7 +141,7 @@ def execution(a):
     if a.get('openCloseIndicator') in ('O','C'):codes.append(a['openCloseIndicator'])
     inverse=n=='CNH.USD'
     side='E' if set(codes)&{'Ex','Ep','A'} else 'B' if (qty>0)!=inverse else 'S'
-    row=dict(t=t.strftime('%Y-%m-%d %H:%M:%S'),day=t.date().isoformat(),ms=int(t.timestamp()*1000),sym=s,name=n,k=k,qty=float(qty),price=float(price),plot=float(1/price if inverse else price),side=side,code=codes,close=float(a['closePrice']) if a.get('closePrice') else None)
+    row=dict(orderKey=order_key(a),t=t.strftime('%Y-%m-%d %H:%M:%S'),day=t.date().isoformat(),ms=int(t.timestamp()*1000),sym=s,name=n,k=k,qty=float(qty),price=float(price),plot=float(1/price if inverse else price),side=side,code=codes,close=float(a['closePrice']) if a.get('closePrice') else None)
     if k!='F':
         row['realized']=float(num(a,'fifoPnlRealized')) if a.get('fifoPnlRealized') else None
     return row,t

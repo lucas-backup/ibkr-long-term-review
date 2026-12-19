@@ -106,7 +106,7 @@ function createReplayChart(){
    focus=dates[n];
    const current=instant===selected?selected:null;
    mate=current&&activePair?opposite(activePair,current):null;
-   for(const b of $('timeline').children)b.classList.toggle('paired',ev[+b.dataset.j]===mate);
+   for(const b of $('timeline').children)b.classList.toggle('paired',timelineButtons.get(mate)===b);
    for(const b of $('info').querySelectorAll('[data-mate]'))b.classList.toggle('paired',+b.dataset.mate===mate?.i);
    updateHolding();
    const view=time.getVisibleLogicalRange();

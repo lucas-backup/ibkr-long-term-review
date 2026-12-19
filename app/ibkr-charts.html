@@ -154,6 +154,14 @@ header p{margin-top:3px}#instrument{margin-bottom:12px}
 #activityRows button:hover .jump{transform:translate(2px,-2px);color:#a1e7d1}
 #activityRows .mobileLabel{display:none}
 #activityRows p{padding:18px}
+#activityRows .fillCount{display:block;color:#96ccf4;font-size:12px;font-weight:400}
+#activityRows .fills button{background:#0c141b;box-shadow:inset 3px 0 #35566a}
+#activityRows [aria-expanded=true]{background:#1a2b38}
+#timeline .fillCount{color:#9dc6ed;font-size:12px}
+#timelinePanel .head{gap:4px}
+#timelinePanel .head .row{gap:6px}
+#splitFills{font-size:12px;padding:6px 8px}
+#splitFills[aria-pressed=true]{background:#1c3952;color:#a9d6ff}
 #activityNote{border-top:1px solid var(--line);padding:9px 18px;font-size:12px}
 @media(max-width:980px){
  #activity #activityHead{display:none}
@@ -223,7 +231,7 @@ __OVERVIEW__
 __ACTIVITY_PREVIEW__
 <div id="activityHead" class="activityGrid" aria-hidden="true"><span>成交时间 ↓</span><span>标的 / 合约</span><span>操作</span><span>数量 @ 成交价</span><span>持仓变化</span><span>已实现 · USD</span></div>
 <div id="activityRows"></div>
-<p id="activityNote">点击记录查看对应的 K 线与买卖点。≈ 表示按先进先出估算的税费前盈亏。</p>
+<p id="activityNote">同一合约同向成交按订单或 60 秒内合并，按最后成交时间排序。展开可逐笔查看 K 线。≈ 为税费前估算。</p>
 </section>
 <div class="between" id="instrument" tabindex="-1"><h2>个股 K 线与买卖点</h2><div class="row"><small id="chartDate"></small><button id="showAccount">查看此刻持仓 ↑</button></div></div>
 <div class="layout"><aside id="universe"><div id="symbolTools">
@@ -236,7 +244,7 @@ __ACTIVITY_PREVIEW__
 <div id="legend" class="row"><span class="buy">↑ 买入</span><span class="sell">↓ 卖出</span><span class="E" id="eventsKey">◆ 交割 / 到期</span><span class="dim" id="opt"></span><select id="connections" title="成交密集时自动隐藏交叉连线。点击箭头突出相关配对。浅蓝为普通配对，金色为选中配对。" aria-label="开平仓连线"><option value="auto">连线 · 自动</option><option value="focus">仅选中配对</option><option value="all">全部连线</option><option value="off">关闭连线</option></select></div>
 <div id="quoteRead"></div>
 <div id="plot"><div id="tvChart" role="group" aria-label="TradingView 日 K 线与日终持仓"></div><div id="positionRead"></div><div id="tip"></div><div id="rangeLayer" hidden><div id="rangeBand" hidden></div><span id="rangeLabel">横向拖选日期，松开放大</span></div></div><div id="info"></div><div id="hint"></div></section>
-<aside id="timelinePanel"><div class="head between"><h2>交易时间线</h2><div class="row"><button id="prev" aria-label="上一笔">‹</button><button id="next" aria-label="下一笔">›</button></div></div><div id="totals"></div><div id="timeline"></div></aside></div>
+<aside id="timelinePanel"><div class="head between"><h2>交易时间线</h2><div class="row"><button id="splitFills" aria-pressed="false" hidden>逐笔</button><button id="prev" aria-label="上一笔">‹</button><button id="next" aria-label="下一笔">›</button></div></div><div id="totals"></div><div id="timeline"></div></aside></div>
 <details id="tools"><summary>更多工具 · TradingView 脚本及自定义日线</summary><div class="actions"><label class="btn" for="csv">导入日线 CSV</label><input type="file" accept=".csv" id="csv" hidden><button id="one">复制当前标的</button><button id="all" class="main">复制全年 TradingView 脚本</button></div></details>
 <footer><details><summary>数据来源与标记规则</summary><p>报表覆盖 __START__至 __END__。__SEED_END__ 后采用 IBKR Flex 日报，按净资产扣除应计利息、应计股息和外部资金变化计算损益。累计损益从年初零点开始，包含已实现和未实现损益、已入账股息与利息，并扣除佣金和费用。剔除净出入金和赠股活动，期末与 IBKR 账单总损益核对，期间各日为估算值。净资产期初、期末取自 IBKR，其余按日终证券市值、已入账现金及应计股息估算，未逐日计提利息。收益率与回撤按剔除当日出入金后的链式收益估算，外币按日线或已知兑换价换算，各币种净出入金以报表美元总额核对，差额计入该币种最后一次出入金。QQQ 采用价格收益，不含分红。正式收益率以 IBKR 账单为准。缺少期权日线时，用最近报表收盘价反推隐含波动率，按标的收盘价和剩余期限用零利率、无股息的 Black–Scholes 模型估算，不代表实际成交价。休市日沿用最近估值。盘中占比采用前日估值与最近成交价。堆叠图始终按绝对市值计算，快照可切换净资产口径。周、月采用每个周期的最后一天。日线来自 Yahoo Finance 本地缓存，历史持仓估值不随手动导入变化。开平明细按同一证券或同一期权合约先进先出配对，仅用于回放，不代表券商税务批次。期初缺失的开仓、未平仓部分和换汇无配对。同日同方向的成交合并为一个标记。箭头指示交易方向，虚线表示合约内的先进先出配对。多笔成交密集时自动简化，可在图例切换。订单来自 IBKR 活动报表。证券按报表日期归属，时间按美东解释。盘前与盘后价格可能在常规日线范围外。期权在单独的日期轨道标记，权利金仅显示在明细中。日期相同的记录可用左右键逐笔查看。行权交割与到期单列。外汇按美东 17 点换日，周五收盘后的零星换汇保留在周五，CNH.USD 反向换算为 USDCNH。赠股及扣税按日终入账。持仓副图仅显示合约数量，现金在持仓与现金图中单列。导入日线只在本页内存生效，支持 TradingView 日线 CSV，需含 time、open、high、low、close。个人脚本含成交信息，勿公开发布。</p></details></footer>
 <details id="credits"><summary>TradingView Lightweight Charts™ · Apache 2.0</summary><p>__TV_NOTICE__</p><pre>__TV_LICENSE__</pre></details>
@@ -322,10 +330,8 @@ function choose(j,from=null){
  if(j<0||j>=ev.length)return;selected=ev[j];
  const links=linked(selected);
  activePair=links.find(p=>opposite(p,selected)===from)||links[0]||null;
- $('prev').disabled=!j;$('next').disabled=j===ev.length-1;
- for(const b of $('timeline').children)b.classList.toggle('active',+b.dataset.j===j);
- const b=$('timeline').children[j],tl=$('timeline');tl.scrollTop=b.getBoundingClientRect().top-tl.getBoundingClientRect().top+tl.scrollTop-tl.clientHeight/2+b.offsetHeight/2;
- const x=selected;$('info').innerHTML='<div class="between"><b class="'+x.side+'">'+desc(x)+'</b><small>'+x.t+'　·　'+(j+1)+' / '+ev.length+'</small></div><p>'+x.name+(x.k==='F'?(x.name==='CNH.USD'?'　图中已按 USDCNH 反向换算':''):'　·　持仓 '+fmt(x.prev)+' → '+fmt(x.post)+' '+unit(x))+(x.k==='O'?(x.option==='Put'?'　·　看跌期权':'　·　看涨期权'):'')+'</p>';
+ focusTimeline(selected,true);
+ const x=selected;$('info').innerHTML='<div class="between"><b class="'+x.side+'">'+desc(x)+'</b><small>'+x.t+'　·　成交 '+(j+1)+' / '+ev.length+'</small></div><p>'+x.name+(x.k==='F'?(x.name==='CNH.USD'?'　图中已按 USDCNH 反向换算':''):'　·　持仓 '+fmt(x.prev)+' → '+fmt(x.post)+' '+unit(x))+(x.k==='O'?(x.option==='Put'?'　·　看跌期权':'　·　看涨期权'):'')+'</p>';
  $('info').insertAdjacentHTML('beforeend',linkInfo(x));
  snapshot(x.t,x);replayChart.follow(x.day)
 }
@@ -342,7 +348,13 @@ $('scope').onchange=$('orderBy').onchange=updateList;
 $('filter').onkeydown=e=>{if(e.key==='Enter')$('list').querySelector('button')?.click()};
 $('timeline').onclick=e=>{let b=e.target.closest('button');if(b)choose(+b.dataset.j)};
 $('list').onclick=e=>{let b=e.target.closest('button');if(b)setSymbol(b.dataset.s)};
-$('prev').onclick=()=>choose(instant===selected?ev.indexOf(selected)-1:ev.findLastIndex(r=>r.day<=pinned));$('next').onclick=()=>choose(instant===selected?ev.indexOf(selected)+1:ev.findIndex(r=>r.day>pinned));
+function stepTimeline(forward){
+ if(instant===selected){
+   const b=timelineButtons.get(selected);
+   (forward?b?.nextElementSibling:b?.previousElementSibling)?.click()
+ }else choose(forward?ev.findIndex(r=>r.day>pinned):ev.findLastIndex(r=>r.day<=pinned))
+}
+$('prev').onclick=()=>stepTimeline(false);$('next').onclick=()=>stepTimeline(true);
 document.onkeydown=e=>{if($('ibkrView').hidden||$('guide').open||e.target.matches('input,select,textarea'))return;if(e.target.closest('#account')&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();pinDate(neighbor(pinned,e.key==='ArrowLeft'?-1:1));return}if(e.key==='ArrowLeft')$('prev').click();if(e.key==='ArrowRight')$('next').click()};
 async function copy(all){
  const code=D.pine.replace('__CASES__',all?Object.values(D.cases).join('\n'):D.cases[sym]);$('code').value=code;

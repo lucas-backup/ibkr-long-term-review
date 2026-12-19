@@ -25,21 +25,88 @@ function pnlText({value,estimated}){
 function tradeAction(x){
  return x.k==='S'&&x.side!=='E'?(x.side==='B'?'买 · ':'卖 · ')+x.act:x.act
 }
+// Only group for display. Never replace execution objects used for FIFO, P/L or chart links.
+const byTime=(a,b)=>a.t.localeCompare(b.t)||a.i-b.i;
+const seconds=x=>Date.parse(x.t.replace(' ','T')+'Z')/1000;
+function fillGroups(records){
+ // Consolidate consecutive executions of the same order first. A nearby
+ // unrelated order must not split a slower order into two groups.
+ function merge(parts,together){
+   const groups=[],pending=new Map();
+   for(const part of parts){
+     const r=part[0],group=pending.get(r.name),first=group?.[0];
+     if(first && r.side!=='E' && first.side===r.side && first.k===r.k && first.qty*r.qty>0 &&
+        first.t.slice(0,10)===r.t.slice(0,10) && together(first,part.at(-1))){
+       group.push(...part)
+     }else{
+       const next=part.slice();groups.push(next);pending.set(r.name,next)
+     }
+   }
+   return groups
+ }
+ const rows=[...records].sort(byTime).map(r=>[r]);
+ const orders=merge(rows,(a,b)=>a.orderKey&&a.orderKey===b.orderKey);
+ return merge(orders,(a,b)=>seconds(b)-seconds(a)<=60).sort((a,b)=>byTime(a.at(-1),b.at(-1)))
+}
+function summarize(fills){
+ const first=fills[0],last=fills.at(-1);
+ if(fills.length===1)return last;
+ const qty=fills.reduce((v,r)=>v+r.qty,0);
+ const price=fills.reduce((v,r)=>v+r.qty*r.price,0)/qty;
+ const prev=first.prev,post=last.post;
+ let act=first.act;
+ if(first.k!=='F'&&first.act!==last.act){
+   const opt=first.k==='O',direction=qty>0?'买入':'卖出';
+   if(prev*post<0)act=opt?direction+' '+first.option+' 平仓并反向开仓':'反手';
+   else if(!post)act=last.act
+ }
+ return {...last,qty,price,prev,act}
+}
+function sumRealized(fills){
+ const results=fills.map(realized);
+ return {value:results.some(p=>p.value==null)?null:results.reduce((v,p)=>v+p.value,0),
+         estimated:results.some(p=>p.estimated)}
+}
+const timelineButtons=new Map();
+function focusTimeline(row,active){
+ const tl=$('timeline'),button=timelineButtons.get(row);
+ if(active&&button){
+   $('prev').disabled=!button.previousElementSibling;
+   $('next').disabled=!button.nextElementSibling
+ }
+ for(const b of tl.children)b.classList.toggle('active',active&&button===b);
+ if(button)tl.scrollTop+=button.getBoundingClientRect().top-tl.getBoundingClientRect().top-tl.clientHeight/2+button.offsetHeight/2
+}
+$('splitFills').onclick=()=>{
+ const toggle=$('splitFills');
+ toggle.setAttribute('aria-pressed',String(toggle.getAttribute('aria-pressed')!=='true'));
+ drawTimeline();focusTimeline(selected,instant===selected);replayChart.follow(pinned)
+};
 function drawTimeline(){
- const fx=ev[0].k==='F',results=fx?[]:ev.map(realized);
+ const fx=ev[0].k==='F';
  $('totals').hidden=fx;
  if(!fx){
    const total=contract?D.contractPnl?.[contract]:D.pnl[sym];
    const open=Object.entries(D.unrealized||{}).filter(([name])=>contract?name===contract:base(name)===sym);
    const unreal=D.unrealized?open.reduce((v,[,n])=>v+n,0):null;
-   const realizedSum=results.some(p=>p.value==null)?null:results.reduce((v,p)=>v+p.value,0);
-   const estimated=results.some(p=>p.estimated);
+   const {value:realizedSum,estimated}=sumRealized(ev);
    $('totals').innerHTML='<div class="between mainPnl"><span>期间总盈亏 · USD</span>'+pnlText({value:total})+'</div>'+
      '<div class="breakdown"><span>累计已实现'+pnlText({value:realizedSum,estimated})+'</span><span>期末未实现'+pnlText({value:unreal})+'</span></div>'+
      '<details><summary>全账期 · '+(estimated?'≈ 为税费前估算':'盈亏口径')+'</summary>总盈亏取 IBKR 按市值计算的期间损益，包含期初浮盈浮亏的变动和费用，不一定等于已实现与期末未实现之和。已实现优先使用 IBKR 成交记录。≈ 按同合约先进先出估算，资料不足标为待核对。框选只改变图表视野。</details>'
  }
- $('timeline').innerHTML=ev.map((x,j)=>'<button class="'+x.side+'" data-j="'+j+'"><div class="between"><small>'+x.t+'</small><b class="action">'+tradeAction(x)+'</b></div><div class="white">'+x.name+'　'+fmt(Math.abs(x.qty))+' '+unit(x)+' '+cost(x)+'</div>'+
-  (fx?'':'<div class="result"><span>持仓 '+fmt(x.prev)+' → '+fmt(x.post)+'</span><span>已实现 '+pnlText(results[j])+'</span></div>')+'</button>').join('')
+ const grouped=fillGroups(ev);
+ const toggle=$('splitFills');
+ toggle.hidden=grouped.length===ev.length;
+ const groups=toggle.getAttribute('aria-pressed')==='true'?ev.map(r=>[r]):grouped;
+ const indexes=new Map(ev.map((r,j)=>[r,j]));
+ $('timeline').innerHTML=groups.map(fills=>{
+   const x=summarize(fills),j=indexes.get(fills.at(-1));
+   const execution=fills.length>1?'<span class="fillCount"> · '+fills.length+' 笔 · 均价 '+fmt(x.price,6)+'</span>':cost(x);
+   return '<button class="'+x.side+'" data-j="'+j+'"><div class="between"><small>'+x.t+'</small><b class="action">'+tradeAction(x)+'</b></div><div class="white">'+x.name+'　'+fmt(Math.abs(x.qty))+' '+unit(x)+' '+execution+'</div>'+
+    (fx?'':'<div class="result"><span>持仓 '+fmt(x.prev)+' → '+fmt(x.post)+'</span><span>已实现 '+pnlText(sumRealized(fills))+'</span></div>')+'</button>'
+ }).join('');
+ timelineButtons.clear();
+ groups.forEach((fills,j)=>{for(const x of fills)timelineButtons.set(x,$('timeline').children[j])})
 }
 function opposite(p,r){return p.a===r?p.b:p.a}
 function linkInfo(r){
@@ -70,9 +137,37 @@ function pairResult(r){
  return notes.length?'<div class="dim">'+notes.join(' · ')+'</div>':''
 }
 
-// Sort a copy. The replay and FIFO links rely on the original fill order.
+// Indicative confirmations stay outside the ledger and never affect positions.
+function groupPreview(){
+ const table=$('previewTrades');
+ if(!table)return;
+ const body=table.tBodies[0],original=[...body.rows],toggle=$('previewSplit');
+ const groups=fillGroups(original.map((tr,i)=>{
+   const [time,name,side,qty,price,currency]=Array.from(tr.cells,c=>c.textContent);
+   return {tr,i:-i,t:table.dataset.day+' '+time,name,k:currency,side,qty:+qty,price:+price}
+ }));
+ if(groups.length===original.length)return;
+ const summaries=groups.reverse().map(fills=>{
+   const x=summarize(fills),tr=x.tr.cloneNode(true);
+   if(fills.length>1){
+     tr.cells[2].textContent+=' · '+fills.length+' 笔';
+     tr.cells[3].textContent=fmt(x.qty,9);
+     tr.cells[4].textContent='均价 '+fmt(x.price,6)
+   }
+   return tr
+ });
+ body.replaceChildren(...summaries);
+ toggle.hidden=false;
+ toggle.onclick=()=>{
+   const split=toggle.getAttribute('aria-pressed')!=='true';
+   toggle.setAttribute('aria-pressed',String(split));
+   toggle.textContent=split?'合并显示':'逐笔';
+   body.replaceChildren(...(split?original:summaries))
+ }
+}
 function setupActivity(){
- const trades=[...D.records].sort((a,b)=>b.t.localeCompare(a.t)||b.i-a.i);
+ groupPreview();
+ const trades=fillGroups(D.records).reverse();
  const size=8,rows=$('activityRows');
  let start=0;
  if(!trades.length){
@@ -83,27 +178,39 @@ function setupActivity(){
  $('activityNav').hidden=false;
  function render(){
    const end=Math.min(start+size,trades.length);
-   $('activityCount').textContent=(start+1)+'–'+end+' / '+trades.length+' 笔';
+   $('activityCount').textContent=(start+1)+'–'+end+' / '+trades.length+' 条';
    $('newerTrades').disabled=start===0;
    $('olderTrades').disabled=end===trades.length;
-   rows.innerHTML=trades.slice(start,end).map(x=>{
+   rows.innerHTML=trades.slice(start,end).map(fills=>row(fills)).join('')
+ }
+ function row(fills){
+     const x=summarize(fills),multi=fills.length>1;
+     const toggle=multi?' aria-expanded="false" aria-controls="fills-'+x.i+'"':' data-fill="'+x.i+'" title="查看对应的 K 线"';
+     const count=multi?'<span class="fillCount">'+fills.length+' 笔成交 <span aria-hidden="true">⌄</span></span>':'';
      const fx=x.k==='F',side=fx?(x.qty>0?'B':'S'):x.side;
      const position=fx?'—':fmt(x.prev)+' → '+fmt(x.post);
-     const price=x.price?fmt(x.price,9):'—';
-     return '<button class="activityGrid" data-fill="'+x.i+'" title="查看对应的 K 线">'+
+     const price=x.price?fmt(x.price,multi?6:9):'—';
+     return '<button class="activityGrid"'+toggle+'>'+
        '<time datetime="'+x.t.replace(' ','T')+'">'+x.t+'</time>'+
-       '<b class="tradeName">'+x.name+'</b>'+
+       '<b class="tradeName">'+x.name+count+'</b>'+
        '<span class="tradeKind '+side+'">'+tradeAction(x)+'</span>'+
-       '<span class="execution">'+fmt(Math.abs(x.qty))+' '+unit(x)+' @ '+price+'</span>'+
+       '<span class="execution">'+fmt(Math.abs(x.qty))+' '+unit(x)+(multi?' · 均价 ':' @ ')+price+'</span>'+
        '<span class="positionChange"><span class="mobileLabel">持仓 </span>'+position+'</span>'+
-       '<span class="realizedValue"><span class="mobileLabel">已实现 </span>'+(fx?'—':pnlText(realized(x)))+'</span>'+
-       '<span class="jump" aria-hidden="true">↗</span></button>'
-   }).join('')
+       '<span class="realizedValue"><span class="mobileLabel">已实现 </span>'+(fx?'—':pnlText(sumRealized(fills)))+'</span>'+
+       '<span class="jump" aria-hidden="true">'+(multi?'':'↗')+'</span></button>'+
+       (multi?'<div class="fills" id="fills-'+x.i+'" hidden>'+[...fills].reverse().map(r=>row([r])).join('')+'</div>':'')
  }
  $('newerTrades').onclick=()=>{start-=size;render()};
  $('olderTrades').onclick=()=>{start+=size;render()};
  rows.onclick=e=>{
-   const b=e.target.closest('[data-fill]');if(!b)return;
+   const b=e.target.closest('button');if(!b)return;
+   if(b.hasAttribute('aria-controls')){
+     const details=$(b.getAttribute('aria-controls'));
+     details.hidden=!details.hidden;
+     b.setAttribute('aria-expanded',String(!details.hidden));
+     b.querySelector('.fillCount span').textContent=details.hidden?'⌄':'⌃';
+     return
+   }
    const x=recordMap.get(+b.dataset.fill);
    $('filter').value='';$('scope').value='all';
    setSymbol(x.sym,x.i);

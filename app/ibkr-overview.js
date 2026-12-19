@@ -295,8 +295,7 @@ function followDay(d){
    $('info').innerHTML='<div class="between"><b>'+d+'　'+sym+'</b><small>'+dayTrades.length+' 条记录</small></div><p>'+(amount?'日终持仓　'+fmt(amount.shares)+' 股　'+fmt(amount.opt)+' 张期权　·　市值 '+dollar(amount.net):ev[0].k==='F'?'换汇记录按报表时间排列':'日终未持仓')+'</p>';
    const ix=ev.findLastIndex(r=>r.day<=d);selected=ev[Math.max(ix,0)];
    $('prev').disabled=ix<0;$('next').disabled=ix===ev.length-1;
-   const b=$('timeline').children[Math.max(ix,0)],tl=$('timeline');
-   if(b)tl.scrollTop=b.getBoundingClientRect().top-tl.getBoundingClientRect().top+tl.scrollTop-tl.clientHeight/2+b.offsetHeight/2;
+   focusTimeline(selected,false);
  }
  replayChart.follow(d)
 }
